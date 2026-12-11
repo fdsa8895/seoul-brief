@@ -117,6 +117,12 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 .legend{gap:4px 10px;font-size:11.5px}
 .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:none;min-height:38px;padding:0 12px;font-size:13.5px}
 }
+.river{grid-column:1/-1;grid-row:4;height:30px;margin:4px 0;position:relative;border-radius:15px;overflow:hidden;background:var(--rv1);display:flex;align-items:center;justify-content:center}
+.river::before{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'%3E%3Cpath d='M0 11q15-7 30 0t30 0M0 21q15-7 30 0t30 0' fill='none' stroke='%23fff' stroke-opacity='.45' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x 0 0/60px 30px}
+.river span{position:relative;font:800 12.5px "Noto Sans KR";letter-spacing:.6em;padding-left:.6em;color:var(--rv2);background:var(--rv1);padding:0 8px 0 calc(8px + .6em);border-radius:8px}
+.bank{grid-column:1;font:800 11px "Noto Sans KR";letter-spacing:.2em;color:var(--mut);align-self:end;padding:0 0 4px 2px}.bank.n{grid-row:3;align-self:end}.bank.s{grid-row:6;grid-column:1;align-self:start;padding-top:4px}
+:root{--rv1:light-dark(#bcd8ee,#183650);--rv2:light-dark(#1d4f7a,#9cc7ea)}
+@media(prefers-reduced-motion:no-preference){.river::before{animation:flow 6s linear infinite}}@keyframes flow{to{background-position:60px 0}}
 @media(prefers-reduced-motion:no-preference){.t{transition:outline-color .15s}}@media(prefers-reduced-motion:reduce){.ages i{transition:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <div class="bar" id="bar"><span id="barTxt"></span><button id="reset" type="button">서울 전체 보기</button></div>
@@ -130,7 +136,7 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
   <div id="mapcard">
     <div class="regs" id="regs" role="group" aria-label="권역 선택"></div>
     <div class="map" id="map" role="group" aria-label="서울 구 선택"></div>
-    <div class="legend"><span><i class="sw" style="background:var(--soft)"></i>거래 적음</span><span><i class="sw" style="background:var(--ink)"></i>많음</span><span><i class="sw" style="background:var(--red);border-radius:6px"></i>15억 이하 신규 진입</span><span>타일 숫자 = 중위 실거래가(억)</span></div>
+    <div class="legend"><span><i class="sw" style="background:var(--soft)"></i>거래 적음</span><span><i class="sw" style="background:var(--ink)"></i>많음</span><span><i class="sw" style="background:var(--red);border-radius:6px"></i>15억 이하 신규 진입</span><span><i class="sw" style="background:var(--rv1)"></i>한강 (위 강북 · 아래 강남)</span><span>타일 숫자 = 중위 실거래가(억)</span></div>
   </div>
 </header>
 <section class="band" id="region-band"><h2>권역별 비교</h2><p class="sub">서울시 5대 생활권 기준 · 행을 누르면 그 권역만 봅니다 · 평형·연식 선택이 반영됩니다</p><div class="scroll"><table class="rgt stack" id="rgt"></table></div></section>
@@ -155,7 +161,7 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 {
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CATS=['신축','준신축','준구축','구축','재건축연한'],COL={신축:'var(--ink)',준신축:'#555',준구축:'#8a8a8a',구축:'#c08a1e',재건축연한:'#7a4f00'};
-const POS={은평구:[2,0],강북구:[4,0],도봉구:[5,0],노원구:[6,0],서대문구:[2,1],종로구:[3,1],성북구:[4,1],동대문구:[5,1],중랑구:[6,1],강서구:[0,2],마포구:[1,2],용산구:[2,2],중구:[3,2],성동구:[4,2],광진구:[5,2],강동구:[6,2],양천구:[0,3],영등포구:[1,3],동작구:[2,3],서초구:[3,3],강남구:[4,3],송파구:[5,3],구로구:[0,4],금천구:[1,4],관악구:[2,4]};
+const POS={은평구:[2,0],강북구:[4,0],도봉구:[5,0],노원구:[6,0],서대문구:[2,1],종로구:[3,1],성북구:[4,1],동대문구:[5,1],중랑구:[6,1],마포구:[1,2],용산구:[2,2],중구:[3,2],성동구:[4,2],광진구:[5,2],강서구:[0,4],양천구:[1,4],영등포구:[2,4],동작구:[3,4],서초구:[4,4],강남구:[5,4],강동구:[6,4],구로구:[1,5],금천구:[2,5],관악구:[3,5],송파구:[6,5]};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eok=v=>v==null?'—':(v/10000).toFixed(v%10000===0?0:2).replace(/\.?0+$/,'')+'억';
 const med=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
@@ -194,7 +200,7 @@ function map(){
   const by={};for(const r of D.rows.filter(r=>inS(r)&&(cat==='전체'||r.cat===cat)))(by[r.gu]??=[]).push(r);
   const max=Math.max(1,...Object.values(by).map(a=>a.length));
   $('map').innerHTML=D.gu.map(g=>{const a=by[g]||[],p=POS[g]||[0,0],e=a.filter(r=>r.entry).length,w=a.length/max,dark=w>.55;
-    return `<button class="t${gu===g?' on':''}${RG&&!REG[RG].includes(g)?' off':''}" data-g="${esc(g)}" aria-pressed="${gu===g}" style="grid-column:${p[0]+1};grid-row:${p[1]+1};background:color-mix(in srgb,var(--ink) ${Math.round(w*88)}%,var(--soft));color:${dark?'var(--bg)':'var(--ink)'}">${e?`<i class="dot">${e}</i>`:''}<span class="n">${esc(g.replace(/구$/,''))}</span><span class="v">${a.length?esc(eok(med(a.map(r=>r.price)))):'–'}</span></button>`}).join('');
+    return `<button class="t${gu===g?' on':''}${RG&&!REG[RG].includes(g)?' off':''}" data-g="${esc(g)}" aria-pressed="${gu===g}" style="grid-column:${p[0]+1};grid-row:${p[1]+1};background:color-mix(in srgb,var(--ink) ${Math.round(w*88)}%,var(--soft));color:${dark?'var(--bg)':'var(--ink)'}">${e?`<i class="dot">${e}</i>`:''}<span class="n">${esc(g.replace(/구$/,''))}</span><span class="v">${a.length?esc(eok(med(a.map(r=>r.price)))):'–'}</span></button>`}).join('')+'<div class="river" aria-hidden="true"><span>한강</span></div><span class="bank n">↑ 강북</span><span class="bank s">↓ 강남</span>';
 }
 let OG,OD=null,GALL=false;
 const G6=g=>{const es=rowsF().filter(r=>r.entry),c={};es.forEach(r=>c[r.gu]=(c[r.gu]||0)+1);const o=Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0]);return o.indexOf(g)>=6};
