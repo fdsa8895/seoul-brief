@@ -33,6 +33,27 @@ h2{font:900 24px/1.2 "Noto Sans KR";margin:0 0 14px;border-top:6px solid var(--l
 .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:4px}
 .alert{border:3px solid var(--red);padding:16px 18px}
 .alert h2{border:0;padding:0;color:var(--red)}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--line);border-bottom:2px solid var(--line);margin:6px 0 10px}
+.sum div{padding:10px 12px;border-right:1px solid var(--soft)}.sum div:last-child{border:0}.sum b{display:block;font:800 clamp(20px,2.4vw,28px)/1.15 Archivo,sans-serif;white-space:nowrap}.sum span{font-size:12.5px;color:var(--mut)}
+.gu,.drow,.dl{all:unset;box-sizing:border-box;display:grid;width:100%;cursor:pointer;align-items:center}
+.gu{grid-template-columns:6.5em minmax(0,1fr) 3.5em 4.5em 1.2em;gap:10px;padding:9px 0;border-bottom:1px solid var(--soft);min-height:44px}
+.gbar{height:10px;background:var(--soft)}.gbar i{display:block;height:100%;background:var(--red)}
+.gu:focus-visible,.drow:focus-visible,.dl:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.open{background:color-mix(in srgb,var(--red) 5%,transparent);padding:2px 12px 8px;margin-bottom:4px}
+.drow{grid-template-columns:minmax(0,1fr) 3.5em 5em 5em 3.4em;gap:8px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--red) 18%,transparent);font-size:14.5px;min-height:44px}
+.drow.on{font-weight:700}.mut{color:var(--mut)}
+.det{padding:10px 0 14px}.det .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.det .facts div{background:var(--soft);padding:6px 8px}.det .facts span{display:block;font-size:11.5px;color:var(--mut)}.det .facts b{font:800 16px Archivo,sans-serif;white-space:nowrap}
+.hsvg{width:100%;max-width:640px;height:auto;display:block;margin-top:6px}.small{font-size:12.5px}
+.more{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;min-height:44px;line-height:44px;border-bottom:1px solid var(--soft);font-weight:700;cursor:pointer;color:var(--mut)}.more:focus-visible{outline:3px solid var(--red)}
+.dh{font:900 17px "Noto Sans KR";margin:22px 0 6px}.dh .sub{font-weight:400;font-size:13px}
+.dl{grid-template-columns:minmax(0,15em) minmax(0,1fr) 3em;gap:10px;height:30px;font-size:13px}.dn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk{position:relative;height:100%}.trk i{position:absolute;top:50%}.sg{height:2px;background:var(--mut);opacity:.6;margin-top:-1px}
+.pa{width:9px;height:9px;border-radius:50%;background:var(--mut);margin:-4.5px 0 0 -4.5px}.pb{width:12px;height:12px;border-radius:50%;background:var(--red);margin:-6px 0 0 -6px}
+.l15{top:0!important;bottom:0;border-left:1.5px dashed var(--red);opacity:.5}
+@media(max-width:600px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}.sum div:nth-child(2){border-right:0}.sum div:nth-child(-n+2){border-bottom:1px solid var(--soft)}
+.gu{grid-template-columns:5.5em minmax(0,1fr) 3em 4em 1em;gap:6px}.drow{grid-template-columns:minmax(0,1fr) 4.6em 4.6em;font-size:13.5px}.drow .num:nth-child(2),.drow .num:nth-child(5){display:none}
+.det .facts{grid-template-columns:repeat(2,minmax(0,1fr))}.dl{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 2.6em}}
 .ent{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:10px 0;border-top:1px solid var(--soft)}
 .ent .p{font:800 22px Archivo,sans-serif;color:var(--red);white-space:nowrap;text-align:right}
 .ent small{color:var(--mut);grid-column:1/-1}
@@ -139,9 +160,48 @@ function map(){
   $('map').innerHTML=D.gu.map(g=>{const a=by[g]||[],p=POS[g]||[0,0],e=a.filter(r=>r.entry).length,w=a.length/max,dark=w>.55;
     return `<button class="t${gu===g?' on':''}" data-g="${esc(g)}" aria-pressed="${gu===g}" style="grid-column:${p[0]+1};grid-row:${p[1]+1};background:color-mix(in srgb,var(--ink) ${Math.round(w*88)}%,var(--soft));color:${dark?'var(--bg)':'var(--ink)'}">${e?`<i class="dot">${e}</i>`:''}<span class="n">${esc(g.replace(/구$/,''))}</span><span class="v">${a.length?esc(eok(med(a.map(r=>r.price)))):'–'}</span></button>`}).join('');
 }
+let OG,OD=null,GALL=false;
+const G6=g=>{const es=rowsF().filter(r=>r.entry),c={};es.forEach(r=>c[r.gu]=(c[r.gu]||0)+1);const o=Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0]);return o.indexOf(g)>=6};
+const pct=r=>(r.price/r.prevHigh-1)*100;
+const did=r=>r.gu+'|'+r.apt+'|'+r.area+'|'+r.date;
+function histSvg(r){
+  const H=(r.hist||[]).map(([d,p,f,dir])=>({d,p,f,dir}));if(!H.length)return '';
+  const W=Math.max(300,Math.min(640,($('entries').clientWidth||560)-40)),Hh=W<420?170:190,L=40,R=34,T=14,B=24,ps=H.map(h=>h.p).concat(150000),mn=Math.min(...ps)*.97,mx=Math.max(...ps)*1.02;
+  const t0=+new Date(H[0].d)-864e5*15,t1=+new Date(H[H.length-1].d)+864e5*15;
+  const X=d=>L+(new Date(d)-t0)/(t1-t0||1)*(W-L-R),Y=v=>T+(1-(v-mn)/(mx-mn||1))*(Hh-T-B);
+  let g=`<line x1="${L}" x2="${W-R}" y1="${Y(150000)}" y2="${Y(150000)}" stroke="#e4002b" stroke-dasharray="4 3"/><text x="${W-R+4}" y="${Y(150000)+4}" font-size="11" fill="#e4002b">15억</text>`;
+  for(const v of [mn,(mn+mx)/2,mx])g+=`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${(v/10000).toFixed(1)}</text>`;
+  const ms=[...new Set(H.map(h=>h.d.slice(0,7)))];const st=Math.max(1,Math.ceil(ms.length/6));
+  ms.forEach((m,k)=>{if(k%st===0)g+=`<text x="${X(m+'-15')}" y="${Hh-6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${+m.slice(5)}월</text>`});
+  g+=`<polyline fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5" points="${H.map(h=>X(h.d)+','+Y(h.p)).join(' ')}"/>`;
+  for(const h of H){const me=h.d===r.date&&h.p===r.price;g+=`<circle cx="${X(h.d)}" cy="${Y(h.p)}" r="${me?7:4}" fill="${h.p<=150000?'#e4002b':'currentColor'}" ${h.dir?'fill-opacity=".35" stroke="currentColor" stroke-width="1"':''}><title>${esc(h.d)} · ${esc(eok(h.p))} · ${esc(h.f)}층${h.dir?' · 직거래':''}</title></circle>`}
+  return `<svg class="hsvg" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(r.apt)} 1년 실거래">${g}</svg><p class="sub small">1년 실거래 ${H.length}건 · 빨간 점 15억 이하 · 큰 점 이번 거래 · 흐린 점 직거래</p>`;
+}
+function detail(r){
+  return `<div class="det"><div class="facts"><div><span>이번 거래</span><b class="r">${esc(eok(r.price))}</b></div><div><span>직전 12개월 최고</span><b>${esc(eok(r.prevHigh))}</b></div><div><span>세대수</span><b>${esc(r.hhld?.toLocaleString()??'—')}</b></div><div><span>용적률</span><b>${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</b></div></div>
+  <p class="sub small">${esc(r.gu)} ${esc(r.umd)} · 전용 ${esc(r.area)}㎡ (${esc(sizeOf(r))}) · ${esc(r.cat)} · ${esc(r.year??'')}년 준공 · ${esc(r.floor)}층 · ${esc(r.gbn)}</p>${histSvg(r)}</div>`;
+}
 function entries(){
-  const es=rowsF().filter(r=>r.entry).sort((a,b)=>b.date.localeCompare(a.date));
-  $('entries').innerHTML=`<h2>15억 이하로 새로 내려온 거래 ${es.length}건</h2>`+(es.length?es.slice(0,40).map(r=>`<div class="ent"><div><b>${esc(r.gu)} ${esc(r.apt)}</b> · 전용 ${esc(r.area)}㎡ · ${esc(r.cat)}${r.isNew?'<span class="tag r">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</div><div class="p">${esc(eok(r.price))}</div><small>${esc(r.date)} 계약 · ${esc(r.floor)}층 · 직전 12개월 최고 ${esc(eok(r.prevHigh))} 대비 ${esc(((r.price/r.prevHigh-1)*100).toFixed(1))}%</small></div>`).join(''):'<p class="sub">현재 조건에 해당하는 거래가 없습니다.</p>');
+  const es=rowsF().filter(r=>r.entry);
+  if(!es.length){$('entries').innerHTML='<h2>15억 이하로 새로 내려온 거래 0건</h2><p class="sub">현재 조건에 해당하는 거래가 없습니다.</p>';return}
+  const by={};for(const r of es)(by[r.gu]??=[]).push(r);
+  const G=Object.entries(by).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])),mxn=G[0][1].length;
+  if(OG===undefined||(OG&&!by[OG]))OG=G[0][0];
+  const n20=es.filter(r=>sizeOf(r)==='20평대').length,avg=es.reduce((t,r)=>t+pct(r),0)/es.length,dir=es.filter(r=>r.gbn==='직거래').length;
+  let h=`<h2>15억 이하로 새로 내려온 거래 ${es.length}건</h2>
+  <div class="sum"><div><b class="r">${es.length}</b><span>신규 진입${dir?` (직거래 ${dir})`:''}</span></div><div><b>${n20} / ${es.length-n20}</b><span>20평대 / 30평대</span></div><div><b>${avg.toFixed(1)}%</b><span>직전 최고 대비 평균</span></div><div><b>${G.length}개 구</b><span>최다 ${esc(G[0][0])} ${G[0][1].length}건</span></div></div>`;
+  const showN=GALL||G.findIndex(x=>x[0]===OG)>=6?G.length:Math.min(6,G.length);
+  for(const [g,a] of G.slice(0,showN)){const op=g===OG;
+    h+=`<button class="gu" data-g="${esc(g)}" aria-expanded="${op}"><b>${esc(g)}</b><span class="gbar"><i style="width:${a.length/mxn*100}%"></i></span><span class="num r">${a.length}건</span><span class="num">${Math.min(...a.map(pct)).toFixed(1)}%</span><span class="chev">${op?'▾':'▸'}</span></button>`;
+    if(op){h+='<div class="open">';for(const r of [...a].sort((x,y)=>y.date.localeCompare(x.date))){const o=did(r)===OD;
+      h+=`<button class="drow${o?' on':''}" data-d="${esc(did(r))}" aria-expanded="${o}"><span><b>${esc(r.apt)}</b> <span class="sub">${esc(sizeOf(r))} · ${esc(r.cat)}</span>${r.isNew?'<span class="tag r">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</span><span class="num">${esc(Math.round(r.area))}㎡</span><span class="num r">${esc(eok(r.price))}</span><span class="num mut">${esc(eok(r.prevHigh))}</span><span class="num mut">${esc(r.date.slice(5))}</span></button>`;
+      if(o)h+=detail(r);}h+='</div>';}
+  }
+  if(G.length>6)h+=`<button class="more" data-more="1">${showN<G.length?`나머지 ${G.length-showN}개 구 보기 ▾`:'접기 ▴'}</button>`;
+  // 하락폭 차트
+  const top=[...es].sort((a,b)=>pct(a)-pct(b)).slice(0,10),lo=Math.min(...top.map(r=>r.price))*.95,hi=Math.max(...top.map(r=>r.prevHigh))*1.03,x=v=>(v-lo)/(hi-lo)*100;
+  h+=`<h3 class="dh">하락폭 상위 10건 <span class="sub">회색 직전 최고 → 빨강 이번 거래 · 누르면 상세</span></h3><div class="dumb">`+top.map(r=>`<button class="dl" data-g="${esc(r.gu)}" data-d="${esc(did(r))}"><span class="dn">${esc(r.gu.replace(/구$/,''))} · <b>${esc(r.apt)}</b> ${esc(Math.round(r.area))}㎡</span><span class="trk"><i class="sg" style="left:${x(r.price)}%;width:${x(r.prevHigh)-x(r.price)}%"></i><i class="pa" style="left:${x(r.prevHigh)}%"></i><i class="pb" style="left:${x(r.price)}%"></i><i class="l15" style="left:${x(150000)}%"></i></span><span class="num r">${pct(r).toFixed(0)}%</span></button>`).join('')+`</div>`;
+  $('entries').innerHTML=h;
 }
 function tabs(){
   $('tabs').innerHTML=['전체',...CATS].map(c=>`<button data-c="${c}" aria-pressed="${c===cat}">${c} ${D.rows.filter(r=>inS(r)&&(c==='전체'||r.cat===c)&&(!gu||r.gu===gu)).length}</button>`).join('')+(gu?`<button data-c="" aria-pressed="false">${esc(gu)} 선택 해제 ✕</button>`:'');
@@ -187,6 +247,13 @@ function empty(msg){
   $('list').innerHTML=`<div class="empty"><b>아직 실거래 데이터가 없습니다.</b><br>GitHub 저장소 Secrets에 공공데이터포털 인증키(DATA_GO_KR_KEY)를 등록하면 다음 오전 갱신부터 자동으로 채워집니다.</div>`;
   D={rows:[],gu:D?.gu||Object.keys(POS),trend:{}};map();trend();
 }
+$('entries').addEventListener('click',e=>{const m=e.target.closest('.more');if(m){GALL=!GALL&&m.textContent.includes('보기');if(!GALL&&G6(OG))OG=null;entries();return}
+  const b=e.target.closest('.gu,.drow,.dl');if(!b)return;
+  if(b.classList.contains('gu')){OG=OG===b.dataset.g?'':b.dataset.g;OD=null}
+  else if(b.classList.contains('drow'))OD=OD===b.dataset.d?null:b.dataset.d;
+  else{OG=b.dataset.g;OD=b.dataset.d}
+  entries();if(b.classList.contains('dl'))document.querySelector(`.drow[data-d="${CSS.escape(OD)}"]`)?.scrollIntoView({behavior:RM?'auto':'smooth',block:'center'});
+});
 $('reset').addEventListener('click',()=>{gu=null;cat='전체';save();all();trend();$('mapcard').scrollIntoView({behavior:RM?'auto':'smooth',block:'nearest'})});
 $('sizes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SZ=b.dataset.s;save();all();trend()});
 $('map').addEventListener('click',e=>{const b=e.target.closest('.t');if(b)pick(b.dataset.g)});
