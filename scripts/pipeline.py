@@ -11,6 +11,7 @@
 import argparse, csv, datetime as dt, json, os, statistics, sys, time
 import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 GU = [("11110","종로구"),("11140","중구"),("11170","용산구"),("11200","성동구"),("11215","광진구"),
       ("11230","동대문구"),("11260","중랑구"),("11290","성북구"),("11305","강북구"),("11320","도봉구"),
@@ -19,17 +20,18 @@ GU = [("11110","종로구"),("11140","중구"),("11170","용산구"),("11200","�
       ("11620","관악구"),("11650","서초구"),("11680","강남구"),("11710","송파구"),("11740","강동구")]
 LO, HI = 100_000, 150_000          # 만원 (10억 ~ 15억)
 MONTHS_HISTORY = 12                 # 직전 최고가 판정·추이용
+WORKERS = 8                         # 동시 요청 수
 MONTHS_SHOW = 3                     # 표에 보여줄 최근 거래 범위
 TRADE_URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
 RECAP_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo"
 TITLE_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo"
 
 
-def get(url, params, key, tries=4):
+def get(url, params, key, tries=6):
     q = urllib.parse.urlencode({"serviceKey": key, **params})
     for i in range(tries):
         try:
-            with urllib.request.urlopen(f"{url}?{q}", timeout=40) as r:
+            with urllib.request.urlopen(f"{url}?{q}", timeout=30) as r:
                 root = ET.fromstring(r.read())
             code = (root.findtext(".//resultCode") or "").strip()
             if code not in ("", "00", "000"):
@@ -79,18 +81,31 @@ def building_info(key, sgg, umd, land, bon, bu):
     """총괄표제부 → 없으면 표제부 합산. (세대수, 용적률, 사용승인연도, 건물명)"""
     p = {"sigunguCd": sgg, "bjdongCd": umd, "platGbCd": "1" if land == "2" else "0",
          "bun": bon.zfill(4), "ji": bu.zfill(4), "numOfRows": 100, "pageNo": 1}
+    def far_of(r):
+        """용적률: 대장 값 → 용적률산정연면적/대지면적 → 연면적/대지면적(지하 포함이라 실제보다 높게 나오는 보수적 추정)."""
+        v, plat = num(r.get("vlRat")), num(r.get("platArea"))
+        if v and v > 0:
+            return round(v, 1), False
+        for f in ("vlRatEstmTotArea", "totArea"):
+            a = num(r.get(f))
+            if a and plat and plat > 0:
+                return round(a / plat * 100, 1), True
+        return None, False
+
     rec = items(get(RECAP_URL, p, key))
     if rec:
         r = max(rec, key=lambda x: num(x.get("hhldCnt"), int) or 0)
-        return dict(hhld=num(r.get("hhldCnt"), int), far=num(r.get("vlRat")),
-                    apr=(r.get("useAprDay") or "")[:4], src="총괄표제부")
+        far, est = far_of(r)
+        return dict(hhld=num(r.get("hhldCnt"), int), far=far, farEst=est,
+                    apr=(r.get("useAprDay") or "").strip()[:4], src="총괄표제부")
     tit = items(get(TITLE_URL, p, key))
     if not tit:
         return None
     hh = sum(num(t.get("hhldCnt"), int) or 0 for t in tit)
-    fars = [num(t.get("vlRat")) for t in tit if num(t.get("vlRat"))]
-    yrs = [t.get("useAprDay", "")[:4] for t in tit if t.get("useAprDay")]
-    return dict(hhld=hh or None, far=max(fars) if fars else None, apr=min(yrs) if yrs else "", src="표제부")
+    fars = [num(t.get("vlRat")) for t in tit if (num(t.get("vlRat")) or 0) > 0]
+    yrs = [t.get("useAprDay", "").strip()[:4] for t in tit if (t.get("useAprDay") or "").strip()]
+    return dict(hhld=hh or None, far=max(fars) if fars else None, farEst=False,
+                apr=min(yrs) if yrs else "", src="표제부")
 
 
 def category(year, hhld, far):
@@ -132,7 +147,7 @@ def main():
     if os.path.exists(a.prev):
         with open(a.prev, encoding="utf-8") as f:
             prev = json.load(f)
-    cache = prev.get("buildings", {})
+    cache = {k: v for k, v in prev.get("buildings", {}).items() if v and v.get("far") and "farEst" in v}
     base = {"generatedAt": now.isoformat(timespec="minutes"), "gu": [n for _, n in GU],
             "range": [LO, HI], "buildings": cache}
     if not key:
@@ -144,30 +159,54 @@ def main():
     months = months_back(MONTHS_HISTORY, now.date())
     show_from = months[MONTHS_SHOW - 1]
     trades, errors = [], []
-    for code, name in GU:
-        for ym in months:
+    def job(code, name, ym):
+        out = []
+        for t in fetch_trades(key, code, ym):
+            if t.get("cdealType") == "O":          # 해제된 거래 제외
+                continue
+            price = num(t.get("dealAmount"), int)
+            area = num(t.get("excluUseAr"))
+            if not price or not area:
+                continue
+            out.append(dict(gu=name, code=code, apt=t.get("aptNm", ""), umd=t.get("umdNm", ""),
+                jibun=t.get("jibun", ""), area=area, price=price, floor=t.get("floor", ""),
+                date=f"{t.get('dealYear')}-{int(t.get('dealMonth')):02d}-{int(t.get('dealDay')):02d}",
+                year=num(t.get("buildYear"), int), umdCd=t.get("umdCd", ""), land=t.get("landCd", "1"),
+                bon=t.get("bonbun", "") or "0", bu=t.get("bubun", "") or "0",
+                gbn=t.get("dealingGbn", "")))
+        return out
+
+    with ThreadPoolExecutor(WORKERS) as ex:
+        futs = {ex.submit(job, c, n, ym): (n, ym) for c, n in GU for ym in months}
+        for f in as_completed(futs):
             try:
-                for t in fetch_trades(key, code, ym):
-                    if t.get("cdealType") == "O":          # 해제된 거래 제외
-                        continue
-                    price = num(t.get("dealAmount"), int)
-                    area = num(t.get("excluUseAr"))
-                    if not price or not area:
-                        continue
-                    trades.append(dict(gu=name, code=code, apt=t.get("aptNm", ""), umd=t.get("umdNm", ""),
-                        jibun=t.get("jibun", ""), area=area, price=price, floor=t.get("floor", ""),
-                        date=f"{t.get('dealYear')}-{int(t.get('dealMonth')):02d}-{int(t.get('dealDay')):02d}",
-                        year=num(t.get("buildYear"), int), umdCd=t.get("umdCd", ""), land=t.get("landCd", "1"),
-                        bon=t.get("bonbun", "") or "0", bu=t.get("bubun", "") or "0",
-                        gbn=t.get("dealingGbn", "")))
+                trades += f.result()
             except Exception as e:
-                errors.append(f"{name} {ym}: {e}")
-        print(name, len(trades), file=sys.stderr)
+                n, ym = futs[f]
+                errors.append(f"{n} {ym}: {e}")
+    print("거래", len(trades), file=sys.stderr)
 
     # 단지·평형(전용 ㎡ 반올림) 별 그룹
     groups = {}
     for t in trades:
         groups.setdefault((t["gu"], t["apt"], t["jibun"], round(t["area"])), []).append(t)
+
+    def bkey(t):
+        return f"{t['code']}-{t['umdCd']}-{t['land']}-{t['bon']}-{t['bu']}"
+    need = {}
+    for ts in groups.values():
+        for t in ts:
+            if LO <= t["price"] <= HI and t["date"].replace("-", "")[:6] >= show_from and bkey(t) not in cache:
+                need[bkey(t)] = t
+    with ThreadPoolExecutor(WORKERS) as ex:
+        futs = {ex.submit(building_info, key, t["code"], t["umdCd"], t["land"], t["bon"], t["bu"]): (k, t) for k, t in need.items()}
+        for f in as_completed(futs):
+            k, t = futs[f]
+            try:
+                cache[k] = f.result()
+            except Exception as e:
+                errors.append(f"건축물대장 {t['apt']}: {e}")
+    print("건축물대장 신규 조회", len(need), file=sys.stderr)
 
     hoga = load_hoga(a.hoga)
     seen_prev = set(prev.get("seen", []))
@@ -180,11 +219,6 @@ def main():
             continue
         last = recent[-1]
         bk = f"{last['code']}-{last['umdCd']}-{last['land']}-{last['bon']}-{last['bu']}"
-        if bk not in cache:
-            try:
-                cache[bk] = building_info(key, last["code"], last["umdCd"], last["land"], last["bon"], last["bu"])
-            except Exception as e:
-                errors.append(f"건축물대장 {apt}: {e}")
         b = cache.get(bk) or {}
         year = last["year"] or num(b.get("apr"), int)
         cat = category(year, b.get("hhld"), b.get("far"))
@@ -200,7 +234,7 @@ def main():
         h = hoga.get((gu, apt, ar))
         rows.append(dict(gu=gu, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
-            prevHigh=prev_high, entry=entry, isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), year=year))
+            prevHigh=prev_high, entry=entry, isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
     # 카테고리별 월별 중위 ㎡당 가격(만원) 추이 — 범위 무관 전체 거래 중 분류된 단지만
     cat_of = {(r["gu"], r["apt"]): r["cat"] for r in rows}
