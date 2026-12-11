@@ -108,20 +108,35 @@ def building_info(key, sgg, umd, land, bon, bu):
                 apr=min(yrs) if yrs else "", src="표제부")
 
 
-def category(year, hhld, far):
-    """조건: 신축(2010~, 300세대↑) / 초구축(~1995, 500세대↑, 용적률 210%↓) / 구축(~2009, 500세대↑, 300%↓).
-    1995년 이전 단지가 초구축 조건을 못 맞추면 구축 조건으로 다시 본다."""
+def size_of(area):
+    """가장 큰 구분: 20평대 = 전용 59㎡ 타입(50~70㎡ 미만), 30평대 = 84㎡ 이하 타입(70~85㎡ 미만). 그 밖은 제외."""
+    if area is None:
+        return None
+    if 50 <= area < 70:
+        return "20평대"
+    if 70 <= area < 85:
+        return "30평대"
+    return None
+
+
+BANDS = [("신축", 0, 5), ("준신축", 6, 10), ("준구축", 11, 20), ("구축", 21, 29), ("재건축연한", 30, 999)]
+
+
+def category(year, hhld, far, now_year):
+    """시장 연식 구분(5·10·20·30년) + 세대수·용적률 조건.
+    2010년 이후 준공: 300세대 이상(용적률 무관) / 2009년 이전: 500세대 이상·용적률 300% 이하
+    재건축연한(30년 이상): 500세대 이상·용적률 210% 이하, 210% 초과면 구축으로."""
     if year is None or hhld is None:
         return None
+    age = now_year - year
+    band = next(n for n, lo, hi in BANDS if lo <= age <= hi) if age >= 0 else "신축"
     if year >= 2010:
-        return "신축" if hhld >= 300 else None
-    if far is None:
+        return band if hhld >= 300 else None
+    if far is None or hhld < 500 or far > 300:
         return None
-    if year <= 1995 and hhld >= 500 and far <= 210:
-        return "초구축"
-    if hhld >= 500 and far <= 300:
+    if band == "재건축연한" and far > 210:
         return "구축"
-    return None
+    return band
 
 
 def load_hoga(path):
@@ -218,10 +233,13 @@ def main():
         if not recent:
             continue
         last = recent[-1]
+        size = size_of(last["area"])
+        if not size:
+            continue
         bk = f"{last['code']}-{last['umdCd']}-{last['land']}-{last['bon']}-{last['bu']}"
         b = cache.get(bk) or {}
         year = last["year"] or num(b.get("apr"), int)
-        cat = category(year, b.get("hhld"), b.get("far"))
+        cat = category(year, b.get("hhld"), b.get("far"), now.year)
         if not cat:
             continue
         earlier = [t for t in ts if t["date"] < last["date"]]
@@ -232,7 +250,7 @@ def main():
         # 강조: 직전 12개월 내 15억 초과 거래가 있던 단지·평형이 15억 이하로 새로 내려온 경우
         entry = bool(prev_high and prev_high > HI and last["price"] <= HI)
         h = hoga.get((gu, apt, ar))
-        rows.append(dict(gu=gu, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
+        rows.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
             prevHigh=prev_high, entry=entry, isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
@@ -240,9 +258,10 @@ def main():
     cat_of = {(r["gu"], r["apt"]): r["cat"] for r in rows}
     trend = {}
     for t in trades:
-        c = cat_of.get((t["gu"], t["apt"]))
-        if c:
-            trend.setdefault(c, {}).setdefault(t["date"][:7], []).append(t["price"] / t["area"])
+        c, sz = cat_of.get((t["gu"], t["apt"])), size_of(t["area"])
+        if c and sz:   # 키: "신축"(20·30평대 합) 과 "20평대|신축" 처럼 평형별
+            for k in (c, f"{sz}|{c}"):
+                trend.setdefault(k, {}).setdefault(t["date"][:7], []).append(t["price"] / t["area"])
     trend = {c: [{"m": m, "med": round(statistics.median(v)), "n": len(v)} for m, v in sorted(d.items())]
              for c, d in trend.items()}
     rows.sort(key=lambda r: (not r["entry"], r["gu"], r["cat"], -r["price"]))
