@@ -1,0 +1,28 @@
+name: daily-data
+on:
+  schedule:
+    - cron: "10 23 * * *"   # 매일 08:10 KST
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: daily-data
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 실거래가 수집·분류
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python3 scripts/pipeline.py --prev data.json --out data.json --hoga hoga.csv
+      - name: 변경 커밋 (Vercel 자동 배포)
+        run: |
+          git config user.name "seoul-brief-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Seoul date +%F) 브리핑 갱신"
+          git push

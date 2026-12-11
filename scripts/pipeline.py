@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""서울 10~15억 아파트 일일 브리핑 데이터 생성기.
+
+출처 (모두 공공데이터포털 apis.data.go.kr, 인증키 1개로 사용):
+  - 국토교통부_아파트 매매 실거래가 상세 자료 (RTMSDataSvcAptTradeDev)
+  - 국토교통부_건축HUB_건축물대장정보 서비스 (BldRgstHubService) : 세대수·용적률·사용승인일
+
+사용:  DATA_GO_KR_KEY=<디코딩 인증키> python3 scripts/pipeline.py --prev data.json --out data.json [--hoga hoga.csv]
+인증키가 없으면 status=awaiting_key 인 data.json 을 만든다(가짜 데이터는 만들지 않음).
+"""
+import argparse, csv, datetime as dt, json, os, statistics, sys, time
+import urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+
+GU = [("11110","종로구"),("11140","중구"),("11170","용산구"),("11200","성동구"),("11215","광진구"),
+      ("11230","동대문구"),("11260","중랑구"),("11290","성북구"),("11305","강북구"),("11320","도봉구"),
+      ("11350","노원구"),("11380","은평구"),("11410","서대문구"),("11440","마포구"),("11470","양천구"),
+      ("11500","강서구"),("11530","구로구"),("11545","금천구"),("11560","영등포구"),("11590","동작구"),
+      ("11620","관악구"),("11650","서초구"),("11680","강남구"),("11710","송파구"),("11740","강동구")]
+LO, HI = 100_000, 150_000          # 만원 (10억 ~ 15억)
+MONTHS_HISTORY = 12                 # 직전 최고가 판정·추이용
+MONTHS_SHOW = 3                     # 표에 보여줄 최근 거래 범위
+TRADE_URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
+RECAP_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo"
+TITLE_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo"
+
+
+def get(url, params, key, tries=4):
+    q = urllib.parse.urlencode({"serviceKey": key, **params})
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(f"{url}?{q}", timeout=40) as r:
+                root = ET.fromstring(r.read())
+            code = (root.findtext(".//resultCode") or "").strip()
+            if code not in ("", "00", "000"):
+                raise RuntimeError(f"API {code}: {root.findtext('.//resultMsg')}")
+            return root
+        except Exception as e:  # noqa
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
+
+
+def items(root):
+    return [{c.tag: (c.text or "").strip() for c in it} for it in root.iter("item")]
+
+
+def months_back(n, today):
+    y, m = today.year, today.month
+    out = []
+    for _ in range(n):
+        out.append(f"{y}{m:02d}")
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    return out
+
+
+def fetch_trades(key, lawd, ym):
+    rows, page = [], 1
+    while True:
+        root = get(TRADE_URL, {"LAWD_CD": lawd, "DEAL_YMD": ym, "pageNo": page, "numOfRows": 1000}, key)
+        batch = items(root)
+        rows += batch
+        total = int(root.findtext(".//totalCount") or 0)
+        if page * 1000 >= total or not batch:
+            return rows
+        page += 1
+
+
+def num(s, f=float):
+    try:
+        return f(str(s).replace(",", "").strip())
+    except Exception:
+        return None
+
+
+def building_info(key, sgg, umd, land, bon, bu):
+    """총괄표제부 → 없으면 표제부 합산. (세대수, 용적률, 사용승인연도, 건물명)"""
+    p = {"sigunguCd": sgg, "bjdongCd": umd, "platGbCd": "1" if land == "2" else "0",
+         "bun": bon.zfill(4), "ji": bu.zfill(4), "numOfRows": 100, "pageNo": 1}
+    rec = items(get(RECAP_URL, p, key))
+    if rec:
+        r = max(rec, key=lambda x: num(x.get("hhldCnt"), int) or 0)
+        return dict(hhld=num(r.get("hhldCnt"), int), far=num(r.get("vlRat")),
+                    apr=(r.get("useAprDay") or "")[:4], src="총괄표제부")
+    tit = items(get(TITLE_URL, p, key))
+    if not tit:
+        return None
+    hh = sum(num(t.get("hhldCnt"), int) or 0 for t in tit)
+    fars = [num(t.get("vlRat")) for t in tit if num(t.get("vlRat"))]
+    yrs = [t.get("useAprDay", "")[:4] for t in tit if t.get("useAprDay")]
+    return dict(hhld=hh or None, far=max(fars) if fars else None, apr=min(yrs) if yrs else "", src="표제부")
+
+
+def category(year, hhld, far):
+    """조건: 신축(2010~, 300세대↑) / 초구축(~1995, 500세대↑, 용적률 210%↓) / 구축(~2009, 500세대↑, 300%↓).
+    1995년 이전 단지가 초구축 조건을 못 맞추면 구축 조건으로 다시 본다."""
+    if year is None or hhld is None:
+        return None
+    if year >= 2010:
+        return "신축" if hhld >= 300 else None
+    if far is None:
+        return None
+    if year <= 1995 and hhld >= 500 and far <= 210:
+        return "초구축"
+    if hhld >= 500 and far <= 300:
+        return "구축"
+    return None
+
+
+def load_hoga(path):
+    """사용자가 관리하는 호가 CSV (구,단지,전용,호가만원,확인일). 공식 호가 API는 없음."""
+    out = {}
+    if path and os.path.exists(path):
+        with open(path, encoding="utf-8-sig") as f:
+            for r in csv.DictReader(f):
+                k = (r["구"].strip(), r["단지"].strip(), round(num(r["전용"]) or 0))
+                out[k] = {"price": num(r["호가만원"], int), "date": r.get("확인일", "").strip()}
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--prev", default="data.json")
+    ap.add_argument("--out", default="data.json")
+    ap.add_argument("--hoga", default="hoga.csv")
+    a = ap.parse_args()
+    key = os.environ.get("DATA_GO_KR_KEY", "").strip()
+    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
+    prev = {}
+    if os.path.exists(a.prev):
+        with open(a.prev, encoding="utf-8") as f:
+            prev = json.load(f)
+    cache = prev.get("buildings", {})
+    base = {"generatedAt": now.isoformat(timespec="minutes"), "gu": [n for _, n in GU],
+            "range": [LO, HI], "buildings": cache}
+    if not key:
+        base.update(status="awaiting_key", rows=[], trend={}, seen=prev.get("seen", []), stats={})
+        json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
+        print("DATA_GO_KR_KEY 없음 → awaiting_key 상태로 저장")
+        return
+
+    months = months_back(MONTHS_HISTORY, now.date())
+    show_from = months[MONTHS_SHOW - 1]
+    trades, errors = [], []
+    for code, name in GU:
+        for ym in months:
+            try:
+                for t in fetch_trades(key, code, ym):
+                    if t.get("cdealType") == "O":          # 해제된 거래 제외
+                        continue
+                    price = num(t.get("dealAmount"), int)
+                    area = num(t.get("excluUseAr"))
+                    if not price or not area:
+                        continue
+                    trades.append(dict(gu=name, code=code, apt=t.get("aptNm", ""), umd=t.get("umdNm", ""),
+                        jibun=t.get("jibun", ""), area=area, price=price, floor=t.get("floor", ""),
+                        date=f"{t.get('dealYear')}-{int(t.get('dealMonth')):02d}-{int(t.get('dealDay')):02d}",
+                        year=num(t.get("buildYear"), int), umdCd=t.get("umdCd", ""), land=t.get("landCd", "1"),
+                        bon=t.get("bonbun", "") or "0", bu=t.get("bubun", "") or "0",
+                        gbn=t.get("dealingGbn", "")))
+            except Exception as e:
+                errors.append(f"{name} {ym}: {e}")
+        print(name, len(trades), file=sys.stderr)
+
+    # 단지·평형(전용 ㎡ 반올림) 별 그룹
+    groups = {}
+    for t in trades:
+        groups.setdefault((t["gu"], t["apt"], t["jibun"], round(t["area"])), []).append(t)
+
+    hoga = load_hoga(a.hoga)
+    seen_prev = set(prev.get("seen", []))
+    first_run = not seen_prev
+    rows, seen = [], set()
+    for (gu, apt, jibun, ar), ts in groups.items():
+        ts.sort(key=lambda x: x["date"])
+        recent = [t for t in ts if t["date"].replace("-", "")[:6] >= show_from and LO <= t["price"] <= HI]
+        if not recent:
+            continue
+        last = recent[-1]
+        bk = f"{last['code']}-{last['umdCd']}-{last['land']}-{last['bon']}-{last['bu']}"
+        if bk not in cache:
+            try:
+                cache[bk] = building_info(key, last["code"], last["umdCd"], last["land"], last["bon"], last["bu"])
+            except Exception as e:
+                errors.append(f"건축물대장 {apt}: {e}")
+        b = cache.get(bk) or {}
+        year = last["year"] or num(b.get("apr"), int)
+        cat = category(year, b.get("hhld"), b.get("far"))
+        if not cat:
+            continue
+        earlier = [t for t in ts if t["date"] < last["date"]]
+        prev_high = max((t["price"] for t in earlier), default=None)
+        tid = f"{gu}|{apt}|{ar}|{last['date']}|{last['price']}|{last['floor']}"
+        seen.add(tid)
+        is_new = tid not in seen_prev and not first_run
+        # 강조: 직전 12개월 내 15억 초과 거래가 있던 단지·평형이 15억 이하로 새로 내려온 경우
+        entry = bool(prev_high and prev_high > HI and last["price"] <= HI)
+        h = hoga.get((gu, apt, ar))
+        rows.append(dict(gu=gu, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
+            price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
+            prevHigh=prev_high, entry=entry, isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), year=year))
+
+    # 카테고리별 월별 중위 ㎡당 가격(만원) 추이 — 범위 무관 전체 거래 중 분류된 단지만
+    cat_of = {(r["gu"], r["apt"]): r["cat"] for r in rows}
+    trend = {}
+    for t in trades:
+        c = cat_of.get((t["gu"], t["apt"]))
+        if c:
+            trend.setdefault(c, {}).setdefault(t["date"][:7], []).append(t["price"] / t["area"])
+    trend = {c: [{"m": m, "med": round(statistics.median(v)), "n": len(v)} for m, v in sorted(d.items())]
+             for c, d in trend.items()}
+    rows.sort(key=lambda r: (not r["entry"], r["gu"], r["cat"], -r["price"]))
+    base.update(status="ok", rows=rows, trend=trend, seen=sorted(seen), errors=errors[:50],
+                stats=dict(trades=len(trades), rows=len(rows), entries=sum(r["entry"] for r in rows),
+                           newToday=sum(r["isNew"] for r in rows), months=[months[-1], months[0]]))
+    json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
+    print(json.dumps(base["stats"], ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
