@@ -251,12 +251,15 @@ def main():
         tid = f"{gu}|{apt}|{ar}|{last['date']}|{last['price']}|{last['floor']}"
         seen.add(tid)
         is_new = tid not in seen_prev and not first_run
-        # 강조: 직전 12개월 내 15억 초과 거래가 있던 단지·평형이 15억 이하로 새로 내려온 경우
-        entry = bool(prev_high and prev_high > HI and last["price"] <= HI)
+        # 강조: 직전 거래 3건(2건뿐이면 2건)의 중위값이 15억 초과였던 단지·평형이 15억 이하로 내려온 경우.
+        # 고가 거래 한 건만으로 진입 판정되지 않게 한다.
+        prev3 = [t["price"] for t in earlier[-3:]]
+        prev_med = statistics.median(prev3) if len(prev3) >= 2 else None
+        entry = bool(prev_med and prev_med > HI and last["price"] <= HI)
         h = hoga.get((gu, apt, ar))
         rows.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
-            prevHigh=prev_high, entry=entry,
+            prevHigh=prev_high, prevMed=prev_med, prev3=prev3, entry=entry,
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts], isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
     # 카테고리별 월별 중위 ㎡당 가격(만원) 추이 — 범위 무관 전체 거래 중 분류된 단지만

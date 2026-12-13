@@ -54,7 +54,7 @@ h2{font:900 24px/1.2 "Noto Sans KR";margin:0 0 14px;border-top:6px solid var(--l
 .drow{grid-template-columns:minmax(0,1fr) 3.5em 5em 5em 3.4em;gap:8px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--red) 18%,transparent);font-size:14.5px;min-height:44px}
 .drow.on{font-weight:700}.mut{color:var(--mut)}
 .det{padding:10px 0 14px}.det .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
-.det .facts div{background:var(--soft);padding:6px 8px}.det .facts span{display:block;font-size:11.5px;color:var(--mut)}.det .facts b{font:800 16px Archivo,sans-serif;white-space:nowrap}
+.det .facts div{background:var(--soft);padding:6px 8px}.det .facts span{display:block;font-size:11.5px;color:var(--mut)}.det .facts b{font:800 16px Archivo,sans-serif;white-space:nowrap}.facts small{display:block;font-size:11px;margin-top:2px}
 .hsvg{width:100%;max-width:640px;height:auto;display:block;margin-top:6px}.small{font-size:12.5px}
 .more{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;min-height:44px;line-height:44px;border-bottom:1px solid var(--soft);font-weight:700;cursor:pointer;color:var(--mut)}.more:focus-visible{outline:3px solid var(--red)}
 .dh{font:900 17px "Noto Sans KR";margin:22px 0 6px}.dh .sub{font-weight:400;font-size:13px}
@@ -152,7 +152,7 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 <section class="band notes" id="notes"><h2 style="color:var(--ink)">읽는 법 · 출처</h2><ul>
 <li><b>20평대</b> 전용 50㎡ 이상 70㎡ 미만(59㎡ 타입) &nbsp; <b>30평대</b> 전용 70㎡ 이상 85㎡ 미만(84㎡ 이하 타입). 그 밖의 면적은 목록에서 뺍니다.</li>
 <li><b>연식</b> 신축 5년차 이하 · 준신축 6~10년차 · 준구축 11~20년차 · 구축 21~29년차 · 재건축연한 30년차 이상 (올해 기준으로 매년 자동 갱신)</li><li><b>단지 조건</b> 2010년 이후 준공은 300세대 이상(용적률 무관), 2009년 이전은 500세대 이상·용적률 300% 이하. 재건축연한은 여기에 용적률 210% 이하를 더하고, 210% 초과면 구축으로 분류합니다.</li>
-<li><b style="color:var(--red)">빨간 강조</b> = 직전 12개월 안에 같은 단지·같은 평형이 15억을 넘었던 적이 있는데, 이번에 15억 이하로 거래된 경우. <span class="tag">NEW</span> = 어제 브리핑 이후 새로 신고된 거래.</li>
+<li><b style="color:var(--red)">빨간 강조</b> = 같은 단지·같은 평형의 직전 거래 3건 중위값이 15억을 넘었는데, 이번에 15억 이하로 거래된 경우(직전 거래가 2건이면 2건 평균, 1건 이하는 판정 안 함). 고가 거래 한 건만으로 진입으로 잡히지 않게 한 기준입니다. <span class="tag">NEW</span> = 어제 브리핑 이후 새로 신고된 거래.</li>
 <li>실거래가: 국토교통부 아파트 매매 실거래가 상세 자료(해제 거래 제외). 계약 후 30일 안에 신고되므로 최근 2~4주 거래는 계속 늘어납니다.</li>
 <li>세대수·용적률·준공: 건축물대장(총괄표제부, 없으면 표제부 합산). 단지가 여러 필지에 걸치면 대표 필지 기준이라 실제와 다를 수 있습니다. 대장에 용적률이 비어 있으면 연면적÷대지면적으로 추정해 <b>≈</b>로 표시합니다(지하층 포함이라 실제보다 높게 나오는 보수적 추정).</li><li><span class="tag">직거래</span> = 중개 없이 신고된 거래. 가족 간 거래 등 시세보다 낮을 수 있어 신규 진입 판단 시 주의하세요.</li>
 <li>호가: 공식 공개 API가 없어 자동 수집하지 않습니다. 관심 단지 호가를 저장소의 hoga.csv(구,단지,전용,호가만원,확인일)에 넣으면 다음 갱신 때 표에 함께 표시됩니다.</li>
@@ -204,7 +204,7 @@ function map(){
 }
 let OG,OD=null,GALL=false;
 const G6=g=>{const es=rowsF().filter(r=>r.entry),c={};es.forEach(r=>c[r.gu]=(c[r.gu]||0)+1);const o=Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0]);return o.indexOf(g)>=6};
-const pct=r=>(r.price/r.prevHigh-1)*100;
+const ref=r=>r.prevMed??r.prevHigh,pct=r=>(r.price/ref(r)-1)*100;
 const did=r=>r.gu+'|'+r.apt+'|'+r.area+'|'+r.date;
 function histSvg(r){
   const H=(r.hist||[]).map(([d,p,f,dir])=>({d,p,f,dir}));if(!H.length)return '';
@@ -220,7 +220,7 @@ function histSvg(r){
   return `<svg class="hsvg" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(r.apt)} 1년 실거래">${g}</svg><p class="sub small">1년 실거래 ${H.length}건 · 빨간 점 15억 이하 · 큰 점 이번 거래 · 흐린 점 직거래</p>`;
 }
 function detail(r){
-  return `<div class="det"><div class="facts"><div><span>이번 거래</span><b class="r">${esc(eok(r.price))}</b></div><div><span>직전 12개월 최고</span><b>${esc(eok(r.prevHigh))}</b></div><div><span>세대수</span><b>${esc(r.hhld?.toLocaleString()??'—')}</b></div><div><span>용적률</span><b>${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</b></div></div>
+  return `<div class="det"><div class="facts"><div><span>이번 거래</span><b class="r">${esc(eok(r.price))}</b></div><div><span>직전 3건 중위</span><b>${esc(eok(ref(r)))}</b><small class="mut">${(r.prev3||[]).map(eok).join(' · ')}</small></div><div><span>직전 12개월 최고</span><b>${esc(eok(r.prevHigh))}</b></div><div><span>세대수</span><b>${esc(r.hhld?.toLocaleString()??'—')}</b></div><div><span>용적률</span><b>${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</b></div></div>
   <p class="sub small">${esc(r.gu)} ${esc(r.umd)} · 전용 ${esc(r.area)}㎡ (${esc(sizeOf(r))}) · ${esc(r.cat)} · ${esc(r.year??'')}년 준공 · ${esc(r.floor)}층 · ${esc(r.gbn)}</p>${histSvg(r)}</div>`;
 }
 function entries(){
@@ -232,18 +232,18 @@ function entries(){
   if(OG===undefined||(OG&&!by[OG]))OG=G[0][0];
   const n20=es.filter(r=>sizeOf(r)==='20평대').length,avg=es.reduce((t,r)=>t+pct(r),0)/es.length,dir=es.filter(r=>r.gbn==='직거래').length;
   let h=`<div class="eh"><h2>15억 이하로 새로 내려온 거래 ${es.length}건</h2><span class="gb" role="group" aria-label="묶는 기준"><button data-gb="gu" aria-pressed="${GB==='gu'}">구별</button><button data-gb="rg" aria-pressed="${GB==='rg'}">권역별</button></span></div>
-  <div class="sum"><div><b class="r">${es.length}</b><span>신규 진입${dir?` (직거래 ${dir})`:''}</span></div><div><b>${n20} / ${es.length-n20}</b><span>20평대 / 30평대</span></div><div><b>${avg.toFixed(1)}%</b><span>직전 최고 대비 평균</span></div><div><b>${G.length}개 ${GB==='rg'?'권역':'구'}</b><span>최다 ${esc(G[0][0])} ${G[0][1].length}건</span></div></div>`;
+  <div class="sum"><div><b class="r">${es.length}</b><span>신규 진입${dir?` (직거래 ${dir})`:''}</span></div><div><b>${n20} / ${es.length-n20}</b><span>20평대 / 30평대</span></div><div><b>${avg.toFixed(1)}%</b><span>직전 3건 중위 대비 평균</span></div><div><b>${G.length}개 ${GB==='rg'?'권역':'구'}</b><span>최다 ${esc(G[0][0])} ${G[0][1].length}건</span></div></div>`;
   const showN=GALL||G.findIndex(x=>x[0]===OG)>=6?G.length:Math.min(6,G.length);
   for(const [g,a] of G.slice(0,showN)){const op=g===OG;
     h+=`<button class="gu" data-g="${esc(g)}" aria-expanded="${op}"><b>${esc(g)}</b><span class="gbar"><i style="width:${a.length/mxn*100}%"></i></span><span class="num r">${a.length}건</span><span class="num">${Math.min(...a.map(pct)).toFixed(1)}%</span><span class="chev">${op?'▾':'▸'}</span></button>`;
     if(op){h+='<div class="open">';for(const r of [...a].sort((x,y)=>y.date.localeCompare(x.date))){const o=did(r)===OD;
-      h+=`<button class="drow${o?' on':''}" data-d="${esc(did(r))}" aria-expanded="${o}"><span><b>${esc(r.apt)}</b> <span class="sub">${esc(sizeOf(r))} · ${esc(r.cat)}</span>${r.isNew?'<span class="tag r">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</span><span class="num">${esc(Math.round(r.area))}㎡</span><span class="num r">${esc(eok(r.price))}</span><span class="num mut">${esc(eok(r.prevHigh))}</span><span class="num mut">${esc(r.date.slice(5))}</span></button>`;
+      h+=`<button class="drow${o?' on':''}" data-d="${esc(did(r))}" aria-expanded="${o}"><span><b>${esc(r.apt)}</b> <span class="sub">${esc(sizeOf(r))} · ${esc(r.cat)}</span>${r.isNew?'<span class="tag r">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</span><span class="num">${esc(Math.round(r.area))}㎡</span><span class="num r">${esc(eok(r.price))}</span><span class="num mut">${esc(eok(ref(r)))}</span><span class="num mut">${esc(r.date.slice(5))}</span></button>`;
       if(o)h+=detail(r);}h+='</div>';}
   }
   if(G.length>6)h+=`<button class="more" data-more="1">${showN<G.length?`나머지 ${G.length-showN}개 구 보기 ▾`:'접기 ▴'}</button>`;
   // 하락폭 차트
-  const top=[...es].sort((a,b)=>pct(a)-pct(b)).slice(0,10),lo=Math.min(...top.map(r=>r.price))*.95,hi=Math.max(...top.map(r=>r.prevHigh))*1.03,x=v=>(v-lo)/(hi-lo)*100;
-  h+=`<h3 class="dh">하락폭 상위 10건 <span class="sub">회색 직전 최고 → 빨강 이번 거래 · 누르면 상세</span></h3><div class="dumb">`+top.map(r=>`<button class="dl" data-g="${esc(r.gu)}" data-d="${esc(did(r))}"><span class="dn">${esc(r.gu.replace(/구$/,''))} · <b>${esc(r.apt)}</b> ${esc(Math.round(r.area))}㎡</span><span class="trk"><i class="sg" style="left:${x(r.price)}%;width:${x(r.prevHigh)-x(r.price)}%"></i><i class="pa" style="left:${x(r.prevHigh)}%"></i><i class="pb" style="left:${x(r.price)}%"></i><i class="l15" style="left:${x(150000)}%"></i></span><span class="num r">${pct(r).toFixed(0)}%</span></button>`).join('')+`</div>`;
+  const top=[...es].sort((a,b)=>pct(a)-pct(b)).slice(0,10),lo=Math.min(...top.map(r=>r.price))*.95,hi=Math.max(...top.map(ref))*1.03,x=v=>(v-lo)/(hi-lo)*100;
+  h+=`<h3 class="dh">하락폭 상위 10건 <span class="sub">회색 직전 3건 중위 → 빨강 이번 거래 · 누르면 상세</span></h3><div class="dumb">`+top.map(r=>`<button class="dl" data-g="${esc(r.gu)}" data-d="${esc(did(r))}"><span class="dn">${esc(r.gu.replace(/구$/,''))} · <b>${esc(r.apt)}</b> ${esc(Math.round(r.area))}㎡</span><span class="trk"><i class="sg" style="left:${x(r.price)}%;width:${x(ref(r))-x(r.price)}%"></i><i class="pa" style="left:${x(ref(r))}%"></i><i class="pb" style="left:${x(r.price)}%"></i><i class="l15" style="left:${x(150000)}%"></i></span><span class="num r">${pct(r).toFixed(0)}%</span></button>`).join('')+`</div>`;
   $('entries').innerHTML=h;
 }
 function tabs(){
