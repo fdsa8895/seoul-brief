@@ -165,6 +165,10 @@ def main():
     cache = {k: v for k, v in prev.get("buildings", {}).items() if v and v.get("far") and "farEst" in v}
     base = {"generatedAt": now.isoformat(timespec="minutes"), "gu": [n for _, n in GU],
             "range": [LO, HI], "buildings": cache}
+    if not key and prev.get("rows"):
+        # 키가 없을 때 기존 데이터를 빈 값으로 덮어쓰지 않는다. 실패로 끝내 Actions 알림이 가게 한다.
+        print("DATA_GO_KR_KEY 없음 → 기존 data.json 유지 (GitHub Secret DATA_GO_KR_KEY 를 등록하세요)", file=sys.stderr)
+        sys.exit(1)
     if not key:
         base.update(status="awaiting_key", rows=[], trend={}, seen=prev.get("seen", []), stats={})
         json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
