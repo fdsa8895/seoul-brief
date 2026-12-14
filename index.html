@@ -277,7 +277,7 @@ function entries(){
   if(G.length>6)h+=`<button class="more" data-more="1">${showN<G.length?`나머지 ${G.length-showN}개 구 보기 ▾`:'접기 ▴'}</button>`;
   // 하락폭 차트
   const top=[...es].sort((a,b)=>pct(a)-pct(b)).slice(0,10),lo=Math.min(...top.map(r=>r.price))*.95,hi=Math.max(...top.map(ref))*1.03,x=v=>(v-lo)/(hi-lo)*100;
-  h+=`<h3 class="dh">하락폭 상위 10건 <span class="sub">회색 직전 3건 중위 → 빨강 이번 거래 · 누르면 상세</span></h3><div class="dumb">`+top.map(r=>`<button class="dl" data-g="${esc(r.gu)}" data-d="${esc(did(r))}"><span class="dn">${esc(r.gu.replace(/구$/,''))} · <b>${esc(r.apt)}</b> ${esc(Math.round(r.area))}㎡</span><span class="trk"><i class="sg" style="left:${x(r.price)}%;width:${x(ref(r))-x(r.price)}%"></i><i class="pa" style="left:${x(ref(r))}%"></i><i class="pb" style="left:${x(r.price)}%"></i><i class="l15" style="left:${x(150000)}%"></i></span><span class="num r">${pct(r).toFixed(0)}%</span></button>`).join('')+`</div>`;
+  h+=`<h3 class="dh">하락폭 상위 10건 <span class="sub">회색 직전 3건 중위 → 빨강 최근 거래 · 누르면 상세</span></h3><div class="dumb">`+top.map(r=>`<button class="dl" data-g="${esc(r.gu)}" data-d="${esc(did(r))}"><span class="dn">${esc(r.gu.replace(/구$/,''))} · <b>${esc(r.apt)}</b> ${esc(Math.round(r.area))}㎡</span><span class="trk"><i class="sg" style="left:${x(r.price)}%;width:${x(ref(r))-x(r.price)}%"></i><i class="pa" style="left:${x(ref(r))}%"></i><i class="pb" style="left:${x(r.price)}%"></i><i class="l15" style="left:${x(150000)}%"></i></span><span class="num r">${pct(r).toFixed(0)}%</span></button>`).join('')+`</div>`;
   $('entries').innerHTML=h;
 }
 function tabs(){
