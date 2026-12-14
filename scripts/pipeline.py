@@ -19,6 +19,7 @@ GU = [("11110","종로구"),("11140","중구"),("11170","용산구"),("11200","�
       ("11500","강서구"),("11530","구로구"),("11545","금천구"),("11560","영등포구"),("11590","동작구"),
       ("11620","관악구"),("11650","서초구"),("11680","강남구"),("11710","송파구"),("11740","강동구")]
 LO, HI = 100_000, 150_000          # 만원 (10억 ~ 15억)
+WATCH_HI = 160000   # 15억 근접 관찰 상한(16억)
 MONTHS_HISTORY = 12                 # 직전 최고가 판정·추이용
 WORKERS = 8                         # 동시 요청 수
 MONTHS_SHOW = 3                     # 표에 보여줄 최근 거래 범위
@@ -166,7 +167,10 @@ def write_summary(base, path):
            "newCount": sum(1 for r in rows if r.get("isNew")), "groups": groups,
            "entries": [{"size": r["size"], "gu": r["gu"], "apt": r["apt"], "area": round(r["area"], 1), "price": r["price"],
                         "prevMed": r.get("prevMed"), "cat": r["cat"], "date": r["date"], "isNew": r.get("isNew"),
-                        "direct": r.get("gbn") == "직거래"} for r in ent]}
+                        "direct": r.get("gbn") == "직거래"} for r in ent],
+           "watch": [{"size": r["size"], "gu": r["gu"], "apt": r["apt"], "area": round(r["area"], 1), "price": r["price"],
+                      "prevMed": r["prevMed"], "cat": r["cat"], "date": r["date"], "direct": r.get("gbn") == "직거래"}
+                     for r in base.get("watch", [])]}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
 
@@ -238,7 +242,7 @@ def main():
     need = {}
     for ts in groups.values():
         for t in ts:
-            if LO <= t["price"] <= HI and t["date"].replace("-", "")[:6] >= show_from and bkey(t) not in cache:
+            if LO <= t["price"] <= WATCH_HI and t["date"].replace("-", "")[:6] >= show_from and bkey(t) not in cache:
                 need[bkey(t)] = t
     with ThreadPoolExecutor(WORKERS) as ex:
         futs = {ex.submit(building_info, key, t["code"], t["umdCd"], t["land"], t["bon"], t["bu"]): (k, t) for k, t in need.items()}
@@ -285,6 +289,36 @@ def main():
             prevHigh=prev_high, prevMed=prev_med, prev3=prev3, entry=entry,
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts], isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
+    # 15억 근접 하락 관찰: 최근 3개월 마지막 거래가 15억 초과~16억 이하이고 직전 3건 중위보다 낮아진 단지·평형
+    watch = []
+    for (gu, apt, jibun, ar), ts in groups.items():
+        win = [t for t in ts if t["date"].replace("-", "")[:6] >= show_from]
+        if not win:
+            continue
+        last = win[-1]
+        if not (HI < last["price"] <= WATCH_HI):
+            continue
+        size = size_of(last["area"])
+        if not size:
+            continue
+        b = cache.get(bkey(last)) or {}
+        year = last["year"] or num(b.get("apr"), int)
+        cat = category(year, b.get("hhld"), b.get("far"), now.year)
+        if not cat:
+            continue
+        earlier = [t for t in ts if t["date"] < last["date"]]
+        prev3 = [t["price"] for t in earlier[-3:]]
+        prev_med = statistics.median(prev3) if len(prev3) >= 2 else None
+        if not prev_med or last["price"] >= prev_med:
+            continue
+        watch.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"],
+            price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"],
+            prevHigh=max((t["price"] for t in earlier), default=None), prevMed=prev_med, prev3=prev3,
+            gap=last["price"] - HI, n15=sum(1 for t in ts if t["price"] <= HI),
+            hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts],
+            hoga=hoga.get((gu, apt, ar)), hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
+    watch.sort(key=lambda r: (r["gap"], r["price"] / r["prevMed"]))
+
     # 카테고리별 월별 중위 ㎡당 가격(만원) 추이 — 범위 무관 전체 거래 중 분류된 단지만
     cat_of = {(r["gu"], r["apt"]): r["cat"] for r in rows}
     trend = {}
@@ -296,7 +330,7 @@ def main():
     trend = {c: [{"m": m, "med": round(statistics.median(v)), "n": len(v)} for m, v in sorted(d.items())]
              for c, d in trend.items()}
     rows.sort(key=lambda r: (not r["entry"], r["gu"], r["cat"], -r["price"]))
-    base.update(status="ok", rows=rows, trend=trend, seen=sorted(seen), errors=errors[:50],
+    base.update(status="ok", rows=rows, watch=watch, trend=trend, seen=sorted(seen), errors=errors[:50],
                 stats=dict(trades=len(trades), rows=len(rows), entries=sum(r["entry"] for r in rows),
                            newToday=sum(r["isNew"] for r in rows), months=[months[-1], months[0]]))
     json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
