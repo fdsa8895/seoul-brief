@@ -282,11 +282,15 @@ def main():
         # 고가 거래 한 건만으로 진입 판정되지 않게 한다.
         prev3 = [t["price"] for t in earlier[-3:]]
         prev_med = statistics.median(prev3) if len(prev3) >= 2 else None
-        entry = bool(prev_med and prev_med > HI and last["price"] <= HI)
+        # 이번 거래 뒤에 15억 초과로 다시 거래됐으면(반등) 진입으로 보지 않는다.
+        later = [t for t in ts if t["date"] > last["date"]]
+        rebound = max((t for t in later if t["price"] > HI), key=lambda t: t["date"], default=None)
+        entry = bool(prev_med and prev_med > HI and last["price"] <= HI and not rebound)
         h = hoga.get((gu, apt, ar))
         rows.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
             prevHigh=prev_high, prevMed=prev_med, prev3=prev3, entry=entry,
+            latest=[ts[-1]["date"], ts[-1]["price"]] if later else None, rebound=bool(rebound),
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts], isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
     # 15억 근접 하락 관찰: 최근 3개월 마지막 거래가 15억 초과~16억 이하이고 직전 3건 중위보다 낮아진 단지·평형
