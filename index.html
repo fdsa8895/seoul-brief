@@ -81,7 +81,7 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 6px;border:1.5px solid currentColor;border-radius:2px;margin-left:4px;white-space:nowrap}
 .tag.r{color:var(--red)}
 .empty{border:2px dashed var(--mut);padding:22px;color:var(--mut)}
-.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 8px;border-radius:3px;white-space:nowrap;display:none}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:8px 10px;border-radius:3px;white-space:nowrap;display:none;z-index:2;min-width:150px}.tip .tr{display:grid;grid-template-columns:12px 1fr auto auto;gap:6px;align-items:center;margin-top:3px}.tip .tr b{font:800 13px Archivo,sans-serif;text-align:right}.tip .tr em{font-style:normal;opacity:.6;font-size:11px;text-align:right;min-width:2.6em}.tip small{display:block;opacity:.6;font-size:11px;margin-top:4px}.tip .sw{margin:0;box-shadow:0 0 0 1px color-mix(in srgb,var(--bg) 60%,transparent)}#tsvg{touch-action:pan-y;cursor:crosshair}
 .notes{color:var(--mut);font-size:14.5px}.notes li{margin:4px 0}
 .ages{display:flex;height:34px;margin:10px 0 6px;border:2px solid var(--line)}.ages i{display:flex;align-items:center;justify-content:center;font:700 12px "Noto Sans KR";color:#fff;width:0;transition:width 1.1s cubic-bezier(.2,.8,.2,1);overflow:hidden;white-space:nowrap}
 .age{color:var(--mut);font-size:12.5px;white-space:nowrap}
@@ -123,6 +123,8 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 .bank{grid-column:1;font:800 11px "Noto Sans KR";letter-spacing:.2em;color:var(--mut);align-self:end;padding:0 0 4px 2px}.bank.n{grid-row:3;align-self:end}.bank.s{grid-row:6;grid-column:1;align-self:start;padding-top:4px}
 :root{--rv1:light-dark(#bcd8ee,#183650);--rv2:light-dark(#1d4f7a,#9cc7ea)}
 @media(prefers-reduced-motion:no-preference){.river::before{animation:flow 6s linear infinite}}@keyframes flow{to{background-position:60px 0}}
+.lr{cursor:pointer}.lr:hover td{background:color-mix(in srgb,var(--ink) 5%,transparent)}.lr .chev{color:var(--mut);font-size:11px}.lr.on td{border-bottom:0}.ldet td{padding:0 0 14px;border-bottom:2px solid var(--line)}.ldet .det{padding:10px 12px;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.mr{cursor:pointer}.m5{font-size:12px;font-weight:700;color:var(--mut);margin-top:4px}.mr.on{border-bottom:0}.mg .det{padding:8px 0 12px;border-bottom:1px solid var(--soft)}
 @media(prefers-reduced-motion:no-preference){.t{transition:outline-color .15s}}@media(prefers-reduced-motion:reduce){.ages i{transition:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <div class="bar" id="bar"><span id="barTxt"></span><button id="reset" type="button">서울 전체 보기</button></div>
@@ -142,7 +144,7 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 <section class="band" id="region-band"><h2>권역별 비교</h2><p class="sub">서울시 5대 생활권 기준 · 행을 누르면 그 권역만 봅니다 · 평형·연식 선택이 반영됩니다</p><div class="scroll"><table class="rgt stack" id="rgt"></table></div></section>
 <section class="band" id="entries-band"><div class="alert" id="entries"></div></section>
 <section class="band" id="trend-band"><h2>카테고리별 ㎡당 중위 실거래가 추이</h2><p class="sub" id="trendSub">최근 12개월, 분류 조건을 통과한 단지의 모든 거래 기준 (만원/㎡)</p><div class="fig" id="trend"><svg id="tsvg"></svg><div class="tip" id="tip"></div></div><div class="legend" id="tleg"></div></section>
-<section class="band" id="list-band"><h2 id="listTitle">구별 단지 목록</h2>
+<section class="band" id="list-band"><h2 id="listTitle">구별 단지 목록</h2><p class="sub">행을 누르면 그 단지·평형의 1년 실거래 그래프와 상세가 펼쳐집니다.</p>
   <div class="tabs" id="tabs"></div>
   <div id="list"></div>
 </section>
@@ -202,13 +204,13 @@ function map(){
   $('map').innerHTML=D.gu.map(g=>{const a=by[g]||[],p=POS[g]||[0,0],e=a.filter(r=>r.entry).length,w=a.length/max,dark=w>.55;
     return `<button class="t${gu===g?' on':''}${RG&&!REG[RG].includes(g)?' off':''}" data-g="${esc(g)}" aria-pressed="${gu===g}" style="grid-column:${p[0]+1};grid-row:${p[1]+1};background:color-mix(in srgb,var(--ink) ${Math.round(w*88)}%,var(--soft));color:${dark?'var(--bg)':'var(--ink)'}">${e?`<i class="dot">${e}</i>`:''}<span class="n">${esc(g.replace(/구$/,''))}</span><span class="v">${a.length?esc(eok(med(a.map(r=>r.price)))):'–'}</span></button>`}).join('')+'<div class="river" aria-hidden="true"><span>한강</span></div><span class="bank n">↑ 강북</span><span class="bank s">↓ 강남</span>';
 }
-let OG,OD=null,GALL=false;
+let OG,OD,GALL=false,LO=null;
 const G6=g=>{const es=rowsF().filter(r=>r.entry),c={};es.forEach(r=>c[r.gu]=(c[r.gu]||0)+1);const o=Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0]);return o.indexOf(g)>=6};
 const ref=r=>r.prevMed??r.prevHigh,pct=r=>(r.price/ref(r)-1)*100;
 const did=r=>r.gu+'|'+r.apt+'|'+r.area+'|'+r.date;
 function histSvg(r){
   const H=(r.hist||[]).map(([d,p,f,dir])=>({d,p,f,dir}));if(!H.length)return '';
-  const W=Math.max(300,Math.min(640,($('entries').clientWidth||560)-40)),Hh=W<420?170:190,L=40,R=34,T=14,B=24,ps=H.map(h=>h.p).concat(150000),mn=Math.min(...ps)*.97,mx=Math.max(...ps)*1.02;
+  const W=Math.max(300,Math.min(640,($('entries').clientWidth||$('list').clientWidth||560)-40)),Hh=W<420?170:190,L=40,R=34,T=14,B=24,ps=H.map(h=>h.p).concat(150000),mn=Math.min(...ps)*.97,mx=Math.max(...ps)*1.02;
   const t0=+new Date(H[0].d)-864e5*15,t1=+new Date(H[H.length-1].d)+864e5*15;
   const X=d=>L+(new Date(d)-t0)/(t1-t0||1)*(W-L-R),Y=v=>T+(1-(v-mn)/(mx-mn||1))*(Hh-T-B);
   let g=`<line x1="${L}" x2="${W-R}" y1="${Y(150000)}" y2="${Y(150000)}" stroke="#e4002b" stroke-dasharray="4 3"/><text x="${W-R+4}" y="${Y(150000)+4}" font-size="11" fill="#e4002b">15억</text>`;
@@ -220,7 +222,7 @@ function histSvg(r){
   return `<svg class="hsvg" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(r.apt)} 1년 실거래">${g}</svg><p class="sub small">1년 실거래 ${H.length}건 · 빨간 점 15억 이하 · 큰 점 이번 거래 · 흐린 점 직거래</p>`;
 }
 function detail(r){
-  return `<div class="det"><div class="facts"><div><span>이번 거래</span><b class="r">${esc(eok(r.price))}</b></div><div><span>직전 3건 중위</span><b>${esc(eok(ref(r)))}</b><small class="mut">${(r.prev3||[]).map(eok).join(' · ')}</small></div><div><span>직전 12개월 최고</span><b>${esc(eok(r.prevHigh))}</b></div><div><span>세대수</span><b>${esc(r.hhld?.toLocaleString()??'—')}</b></div><div><span>용적률</span><b>${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</b></div></div>
+  return `<div class="det"><div class="facts"><div><span>이번 거래</span><b class="r">${esc(eok(r.price))}</b></div><div><span>직전 3건 중위</span><b>${esc(eok(r.prevMed))}</b><small class="mut">${(r.prev3||[]).map(eok).join(' · ')}</small></div><div><span>직전 12개월 최고</span><b>${esc(eok(r.prevHigh))}</b></div><div><span>세대수</span><b>${esc(r.hhld?.toLocaleString()??'—')}</b></div><div><span>용적률</span><b>${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</b></div></div>
   <p class="sub small">${esc(r.gu)} ${esc(r.umd)} · 전용 ${esc(r.area)}㎡ (${esc(sizeOf(r))}) · ${esc(r.cat)} · ${esc(r.year??'')}년 준공 · ${esc(r.floor)}층 · ${esc(r.gbn)}</p>${histSvg(r)}</div>`;
 }
 function entries(){
@@ -230,6 +232,7 @@ function entries(){
   const by={};for(const r of es)(by[key(r)]??=[]).push(r);
   const G=Object.entries(by).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])),mxn=G[0][1].length;
   if(OG===undefined||(OG&&!by[OG]))OG=G[0][0];
+  if(OD===undefined)OD=OG&&by[OG]?did([...by[OG]].sort((x,y)=>y.date.localeCompare(x.date))[0]):null;
   const n20=es.filter(r=>sizeOf(r)==='20평대').length,avg=es.reduce((t,r)=>t+pct(r),0)/es.length,dir=es.filter(r=>r.gbn==='직거래').length;
   let h=`<div class="eh"><h2>15억 이하로 새로 내려온 거래 ${es.length}건</h2><span class="gb" role="group" aria-label="묶는 기준"><button data-gb="gu" aria-pressed="${GB==='gu'}">구별</button><button data-gb="rg" aria-pressed="${GB==='rg'}">권역별</button></span></div>
   <div class="sum"><div><b class="r">${es.length}</b><span>신규 진입${dir?` (직거래 ${dir})`:''}</span></div><div><b>${n20} / ${es.length-n20}</b><span>20평대 / 30평대</span></div><div><b>${avg.toFixed(1)}%</b><span>직전 3건 중위 대비 평균</span></div><div><b>${G.length}개 ${GB==='rg'?'권역':'구'}</b><span>최다 ${esc(G[0][0])} ${G[0][1].length}건</span></div></div>`;
@@ -255,12 +258,12 @@ function list(){
   const g={};for(const r of rs)(g[r.gu]??=[]).push(r);
   if(MOB.matches){let h='';const lim=gu?1e9:4;
     for(const k of D.gu.filter(x=>g[x])){const a=g[k],open=LX.has(k),show=open?a:a.slice(0,lim);
-      h+=`<div class="mg"><h3>${esc(k)} <em>${a.length}</em></h3>`+show.map(r=>`<div class="mr${r.entry?' hl':''}"><div class="m1"><b>${esc(r.apt)}</b><span class="pr">${esc(eok(r.price))}</span></div><div class="m2"><i class="sw" style="background:${COL[r.cat]}"></i>${esc(r.cat)}${r.year?' '+(YNOW-r.year)+'년차':''} · ${esc(Math.round(r.area*10)/10)}㎡ · ${esc(r.hhld?.toLocaleString?.()??'—')}세대 · ${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</div><div class="m3"><span>${esc(r.umd)} · ${esc(r.date.slice(2))}${r.floor?' · '+esc(r.floor)+'층':''}</span><span>최고 ${esc(eok(r.prevHigh))}${r.hoga?' · 호가 '+esc(eok(r.hoga.price)):''}</span></div>${r.entry||r.isNew||r.gbn==='직거래'?`<div class="m4">${r.entry?'<span class="tag r">15억↓ 진입</span>':''}${r.isNew?'<span class="tag">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</div>`:''}</div>`).join('')+
+      h+=`<div class="mg"><h3>${esc(k)} <em>${a.length}</em></h3>`+show.map(r=>{const o=did(r)===LO;return `<div class="mr${r.entry?' hl':''}${o?' on':''}" data-o="${esc(did(r))}" role="button" tabindex="0" aria-expanded="${o}"><div class="m1"><b>${esc(r.apt)}</b><span class="pr">${esc(eok(r.price))}</span></div><div class="m2"><i class="sw" style="background:${COL[r.cat]}"></i>${esc(r.cat)}${r.year?' '+(YNOW-r.year)+'년차':''} · ${esc(Math.round(r.area*10)/10)}㎡ · ${esc(r.hhld?.toLocaleString?.()??'—')}세대 · ${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</div><div class="m3"><span>${esc(r.umd)} · ${esc(r.date.slice(2))}${r.floor?' · '+esc(r.floor)+'층':''}</span><span>최고 ${esc(eok(r.prevHigh))}${r.hoga?' · 호가 '+esc(eok(r.hoga.price)):''}</span></div>${r.entry||r.isNew||r.gbn==='직거래'?`<div class="m4">${r.entry?'<span class="tag r">15억↓ 진입</span>':''}${r.isNew?'<span class="tag">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</div>`:''}<div class="m5">${o?'시세 접기 ▴':'1년 시세 보기 ▾'}</div></div>${o?detail(r):''}`}).join('')+
         (a.length>lim?`<button class="mmore" data-lx="${esc(k)}">${open?'접기':`나머지 ${a.length-lim}개 더 보기`}</button>`:'')+'</div>'}
     $('list').innerHTML=h;return}
   let h='<div class="scroll"><table class="stack"><thead><tr><th>단지</th><th>구분</th><th class="num">전용</th><th class="num">실거래가</th><th class="num">계약일</th><th class="num">12개월 최고</th><th class="num">호가</th><th class="num">세대수</th><th class="num">용적률</th><th class="num">준공</th></tr></thead><tbody>';
   for(const k of D.gu.filter(x=>g[x])){h+=`<tr class="gh"><td colspan="10">${esc(k)} · ${g[k].length}</td></tr>`;
-    for(const r of g[k])h+=`<tr class="${r.entry?'hl':''}"><td><b>${esc(r.apt)}</b> <span class="sub">${esc(r.umd)}</span>${r.entry?'<span class="tag r">15억↓ 진입</span>':''}${r.isNew?'<span class="tag">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</td><td>${esc(r.cat)}${r.year?`<br><span class="age">${YNOW-r.year}년차</span>`:''}</td><td class="num">${esc(Math.round(r.area*10)/10)}㎡${SZ==='전체'?`<br><span class="age">${esc(sizeOf(r))}</span>`:''}</td><td class="num pr">${esc(eok(r.price))}</td><td class="num">${esc(r.date.slice(2))}</td><td class="num">${esc(eok(r.prevHigh))}</td><td class="num">${r.hoga?esc(eok(r.hoga.price)):'—'}</td><td class="num">${esc(r.hhld?.toLocaleString?.()??'—')}</td><td class="num">${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</td><td class="num">${esc(r.year??'—')}</td></tr>`}
+    for(const r of g[k]){const o=did(r)===LO;h+=`<tr class="lr${r.entry?' hl':''}${o?' on':''}" data-o="${esc(did(r))}" tabindex="0" aria-expanded="${o}"><td><span class="chev">${o?'▾':'▸'}</span> <b>${esc(r.apt)}</b> <span class="sub">${esc(r.umd)}</span>${r.entry?'<span class="tag r">15억↓ 진입</span>':''}${r.isNew?'<span class="tag">NEW</span>':''}${r.gbn==='직거래'?'<span class="tag">직거래</span>':''}</td><td>${esc(r.cat)}${r.year?`<br><span class="age">${YNOW-r.year}년차</span>`:''}</td><td class="num">${esc(Math.round(r.area*10)/10)}㎡${SZ==='전체'?`<br><span class="age">${esc(sizeOf(r))}</span>`:''}</td><td class="num pr">${esc(eok(r.price))}</td><td class="num">${esc(r.date.slice(2))}</td><td class="num">${esc(eok(r.prevHigh))}</td><td class="num">${r.hoga?esc(eok(r.hoga.price)):'—'}</td><td class="num">${esc(r.hhld?.toLocaleString?.()??'—')}</td><td class="num">${r.far!=null?(r.farEst?'≈':'')+esc(Math.round(r.far))+'%':'—'}</td><td class="num">${esc(r.year??'—')}</td></tr>`+(o?`<tr class="ldet"><td colspan="10">${detail(r)}</td></tr>`:'')}}
   $('list').innerHTML=h+'</tbody></table></div>';
 }
 function trend(){
@@ -272,10 +275,17 @@ function trend(){
   const x=m=>L+(ms.length<2?0:(ms.indexOf(m)/(ms.length-1))*(W-L-R)),y=v=>Tp+(1-(v-lo)/(hi-lo||1))*(H-Tp-B);
   let g='';for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${Math.round(v).toLocaleString()}</text>`}
   const step=W<520?3:1;ms.forEach((m,i)=>{if(i%step===0||i===ms.length-1)g+=`<text x="${x(m)}" y="${H-8}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${m.slice(2).replace('-','.')}</text>`});
-  for(const c of ser){const p=T[c];g+=`<path d="${p.map((q,i)=>(i?'L':'M')+x(q.m)+','+y(q.med)).join('')}" fill="none" stroke="${COL[c]}" stroke-width="2.5"/>`+p.map(q=>`<circle cx="${x(q.m)}" cy="${y(q.med)}" r="7" fill="transparent" data-t="${esc(c)} ${esc(q.m)} · ${q.med.toLocaleString()}만원/㎡ · ${q.n}건"/><circle cx="${x(q.m)}" cy="${y(q.med)}" r="3" fill="${COL[c]}" pointer-events="none"/>`).join('')}
+  for(const c of ser){const p=T[c];g+=`<path d="${p.map((q,i)=>(i?'L':'M')+x(q.m)+','+y(q.med)).join('')}" fill="none" stroke="${COL[c]}" stroke-width="2.5"/>`+p.map(q=>`<circle cx="${x(q.m)}" cy="${y(q.med)}" r="3" fill="${COL[c]}" pointer-events="none"/>`).join('')}
   s.innerHTML=g;
-  s.onpointermove=e=>{const t=e.target.dataset?.t;if(!t){tip.style.display='none';return}const b=s.getBoundingClientRect();tip.textContent=t;tip.style.display='block';tip.style.left=Math.min(e.clientX-b.left+10,W-tip.offsetWidth)+'px';tip.style.top=(e.clientY-b.top-34)+'px'};
-  s.onpointerleave=()=>tip.style.display='none';
+  s.insertAdjacentHTML('beforeend','<g id="xh" style="display:none"></g>');
+  const xh=s.querySelector('#xh'),show=e=>{const b=s.getBoundingClientRect(),px=e.clientX-b.left;
+    const i=Math.max(0,Math.min(ms.length-1,Math.round((px-L)/((W-L-R)/Math.max(1,ms.length-1))))),m=ms[i],X=x(m);
+    const pts=ser.map(c=>[c,T[c].find(p=>p.m===m)]).filter(q=>q[1]).sort((a,b)=>b[1].med-a[1].med);
+    xh.style.display='';xh.innerHTML=`<line x1="${X}" x2="${X}" y1="${Tp}" y2="${H-B}" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="3 3"/>`+pts.map(([c,q])=>`<circle cx="${X}" cy="${y(q.med)}" r="5.5" fill="${COL[c]}" stroke="var(--bg)" stroke-width="2"/>`).join('');
+    tip.innerHTML=`<b>${esc(m.slice(0,4))}년 ${+m.slice(5)}월</b>`+pts.map(([c,q])=>`<div class="tr"><i class="sw" style="background:${COL[c]}"></i><span>${esc(c)}</span><b>${q.med.toLocaleString()}</b><em>${q.n}건</em></div>`).join('')+'<small>만원/㎡ · 중위</small>';
+    tip.style.display='block';const tw=tip.offsetWidth;tip.style.left=(X+12+tw>W?X-12-tw:X+12)+'px';tip.style.top=Math.max(0,Math.min(e.clientY-b.top-tip.offsetHeight/2,H-tip.offsetHeight))+'px'};
+  s.onpointermove=show;s.onpointerdown=show;
+  s.onpointerleave=()=>{tip.style.display='none';xh.style.display='none'};
 }
 function regs(){
   const c=k=>D.rows.filter(r=>inS(r)&&(cat==='전체'||r.cat===cat)&&REG[k].includes(r.gu)).length;
@@ -313,10 +323,10 @@ function empty(msg){
   $('list').innerHTML=`<div class="empty"><b>아직 실거래 데이터가 없습니다.</b><br>GitHub 저장소 Secrets에 공공데이터포털 인증키(DATA_GO_KR_KEY)를 등록하면 다음 오전 갱신부터 자동으로 채워집니다.</div>`;
   D={rows:[],gu:D?.gu||Object.keys(POS),trend:{}};map();trend();
 }
-$('entries').addEventListener('click',e=>{const gbb=e.target.closest('[data-gb]');if(gbb){GB=gbb.dataset.gb;OG=undefined;OD=null;GALL=false;save();entries();return}
+$('entries').addEventListener('click',e=>{const gbb=e.target.closest('[data-gb]');if(gbb){GB=gbb.dataset.gb;OG=undefined;OD=undefined;GALL=false;save();entries();return}
   const m=e.target.closest('.more');if(m){GALL=!GALL&&m.textContent.includes('보기');if(!GALL&&G6(OG))OG=null;entries();return}
   const b=e.target.closest('.gu,.drow,.dl');if(!b)return;
-  if(b.classList.contains('gu')){OG=OG===b.dataset.g?'':b.dataset.g;OD=null}
+  if(b.classList.contains('gu')){OG=OG===b.dataset.g?'':b.dataset.g;OD=OG?undefined:null}
   else if(b.classList.contains('drow'))OD=OD===b.dataset.d?null:b.dataset.d;
   else{OG=b.dataset.g;OD=b.dataset.d}
   entries();if(b.classList.contains('dl'))document.querySelector(`.drow[data-d="${CSS.escape(OD)}"]`)?.scrollIntoView({behavior:RM?'auto':'smooth',block:'center'});
@@ -328,6 +338,8 @@ $('reset').addEventListener('click',()=>{gu=null;RG=null;cat='전체';save();all
 $('sizes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SZ=b.dataset.s;save();all();trend()});
 $('map').addEventListener('click',e=>{const b=e.target.closest('.t');if(b)pick(b.dataset.g)});
 $('list').addEventListener('click',e=>{const b=e.target.closest('[data-lx]');if(!b)return;const k=b.dataset.lx,was=LX.has(k);was?LX.delete(k):LX.add(k);list();if(was)$('list').querySelector(`[data-lx="${CSS.escape(k)}"]`)?.closest('.mg').scrollIntoView({block:'start'})});
+const lToggle=e=>{const t=e.target.closest('[data-o]');if(!t||e.target.closest('.det'))return false;LO=LO===t.dataset.o?null:t.dataset.o;list();document.querySelector(`#list [data-o="${CSS.escape(t.dataset.o)}"]`)?.scrollIntoView({block:'nearest'});return true};
+$('list').addEventListener('click',lToggle);$('list').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-o]')){e.preventDefault();lToggle(e)}});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c==='')gu=null;else cat=b.dataset.c;save();all();trend()});
 const ro=new ResizeObserver(()=>D&&trend());ro.observe($('trend'));
 fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{

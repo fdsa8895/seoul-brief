@@ -150,11 +150,33 @@ def load_hoga(path):
     return out
 
 
+def write_summary(base, path):
+    """아침 알림이 data.json(수백 KB) 대신 읽는 수 KB 요약."""
+    rows = base.get("rows", [])
+    def med(v):
+        return round(statistics.median(v)) if v else None
+    groups = {}
+    for size in ("20평대", "30평대"):
+        for cat, *_ in BANDS:
+            ps = [r["price"] for r in rows if r["size"] == size and r["cat"] == cat]
+            groups.setdefault(size, {})[cat] = {"n": len(ps), "med": med(ps)}
+    ent = sorted((r for r in rows if r.get("entry")), key=lambda r: r["date"], reverse=True)
+    out = {"status": base.get("status"), "generatedAt": base.get("generatedAt"), "stats": base.get("stats", {}),
+           "errors": len(base.get("errors", [])), "errorSamples": base.get("errors", [])[:2],
+           "newCount": sum(1 for r in rows if r.get("isNew")), "groups": groups,
+           "entries": [{"size": r["size"], "gu": r["gu"], "apt": r["apt"], "area": round(r["area"], 1), "price": r["price"],
+                        "prevMed": r.get("prevMed"), "cat": r["cat"], "date": r["date"], "isNew": r.get("isNew"),
+                        "direct": r.get("gbn") == "직거래"} for r in ent]}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prev", default="data.json")
     ap.add_argument("--out", default="data.json")
     ap.add_argument("--hoga", default="hoga.csv")
+    ap.add_argument("--summary", default="summary.json", help="아침 알림용 작은 요약 파일")
     a = ap.parse_args()
     key = os.environ.get("DATA_GO_KR_KEY", "").strip()
     now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
@@ -172,6 +194,7 @@ def main():
     if not key:
         base.update(status="awaiting_key", rows=[], trend={}, seen=prev.get("seen", []), stats={})
         json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
+        write_summary(base, a.summary)
         print("DATA_GO_KR_KEY 없음 → awaiting_key 상태로 저장")
         return
 
@@ -277,6 +300,7 @@ def main():
                 stats=dict(trades=len(trades), rows=len(rows), entries=sum(r["entry"] for r in rows),
                            newToday=sum(r["isNew"] for r in rows), months=[months[-1], months[0]]))
     json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
+    write_summary(base, a.summary)
     print(json.dumps(base["stats"], ensure_ascii=False))
 
 
