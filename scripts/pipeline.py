@@ -169,7 +169,7 @@ def write_summary(base, path):
                         "prevMed": r.get("prevMed"), "cat": r["cat"], "date": r["date"], "isNew": r.get("isNew"),
                         "direct": r.get("gbn") == "직거래"} for r in ent],
            "watch": [{"size": r["size"], "gu": r["gu"], "apt": r["apt"], "area": round(r["area"], 1), "price": r["price"],
-                      "prevMed": r["prevMed"], "cat": r["cat"], "date": r["date"], "direct": r.get("gbn") == "직거래"}
+                      "prevMed": r["prevMed"], "falling": r["falling"], "cat": r["cat"], "date": r["date"], "direct": r.get("gbn") == "직거래"}
                      for r in base.get("watch", [])]}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
@@ -260,8 +260,9 @@ def main():
     rows, seen = [], set()
     for (gu, apt, jibun, ar), ts in groups.items():
         ts.sort(key=lambda x: x["date"])
-        recent = [t for t in ts if t["date"].replace("-", "")[:6] >= show_from and LO <= t["price"] <= HI]
-        if not recent:
+        # 기준은 항상 가장 최근 거래: 최근 3개월 마지막 거래가 10~15억인 단지·평형만 목록에 올린다.
+        recent = [t for t in ts if t["date"].replace("-", "")[:6] >= show_from]
+        if not recent or not (LO <= recent[-1]["price"] <= HI):
             continue
         last = recent[-1]
         size = size_of(last["area"])
@@ -282,18 +283,14 @@ def main():
         # 고가 거래 한 건만으로 진입 판정되지 않게 한다.
         prev3 = [t["price"] for t in earlier[-3:]]
         prev_med = statistics.median(prev3) if len(prev3) >= 2 else None
-        # 이번 거래 뒤에 15억 초과로 다시 거래됐으면(반등) 진입으로 보지 않는다.
-        later = [t for t in ts if t["date"] > last["date"]]
-        rebound = max((t for t in later if t["price"] > HI), key=lambda t: t["date"], default=None)
-        entry = bool(prev_med and prev_med > HI and last["price"] <= HI and not rebound)
+        entry = bool(prev_med and prev_med > HI and last["price"] <= HI)
         h = hoga.get((gu, apt, ar))
         rows.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
             prevHigh=prev_high, prevMed=prev_med, prev3=prev3, entry=entry,
-            latest=[ts[-1]["date"], ts[-1]["price"]] if later else None, rebound=bool(rebound),
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts], isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
-    # 15억 근접 하락 관찰: 최근 3개월 마지막 거래가 15억 초과~16억 이하이고 직전 3건 중위보다 낮아진 단지·평형
+    # 15억 근접 관찰: 최근 3개월 마지막 거래가 15억 초과~16억 이하인 단지·평형 (직전 3건 중위보다 낮으면 falling)
     watch = []
     for (gu, apt, jibun, ar), ts in groups.items():
         win = [t for t in ts if t["date"].replace("-", "")[:6] >= show_from]
@@ -313,15 +310,13 @@ def main():
         earlier = [t for t in ts if t["date"] < last["date"]]
         prev3 = [t["price"] for t in earlier[-3:]]
         prev_med = statistics.median(prev3) if len(prev3) >= 2 else None
-        if not prev_med or last["price"] >= prev_med:
-            continue
         watch.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"],
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"],
             prevHigh=max((t["price"] for t in earlier), default=None), prevMed=prev_med, prev3=prev3,
-            gap=last["price"] - HI, n15=sum(1 for t in ts if t["price"] <= HI),
+            gap=last["price"] - HI, falling=bool(prev_med and last["price"] < prev_med), n15=sum(1 for t in ts if t["price"] <= HI),
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts],
             hoga=hoga.get((gu, apt, ar)), hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
-    watch.sort(key=lambda r: (r["gap"], r["price"] / r["prevMed"]))
+    watch.sort(key=lambda r: (not r["falling"], r["gap"]))
 
     # 카테고리별 월별 중위 ㎡당 가격(만원) 추이 — 범위 무관 전체 거래 중 분류된 단지만
     cat_of = {(r["gu"], r["apt"]): r["cat"] for r in rows}
