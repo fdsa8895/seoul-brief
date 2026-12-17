@@ -145,6 +145,9 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 .hsvg{touch-action:pan-y;cursor:crosshair;max-width:100%;height:auto}
 .ctip{position:fixed;z-index:20;pointer-events:none;display:none;background:var(--ink);color:var(--bg);font-size:13px;padding:7px 10px;border-radius:3px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}.ctip b{display:block;font:800 12px Archivo,sans-serif;opacity:.8}.ctip em{font:800 15px Archivo,sans-serif;font-style:normal}.ctip .dirt{color:#b9a0ff;font-weight:700}
 @media(max-width:600px){.bar{flex-wrap:wrap;row-gap:4px}.vtabs button{padding:4px 10px;font-size:12.5px}.bar #reset{margin-left:auto}.bar #barTxt{order:3;flex:1 0 100%!important;font-size:11.5px;color:var(--mut)}body[data-view=h3] .bar #barTxt{display:none}.h3r{grid-template-columns:minmax(0,1fr) 64px 4.6em 1em;gap:8px;font-size:13.5px}.h3r>.num.mut{display:none}.spk{width:64px}.h3det .facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.h3w{display:grid;grid-template-columns:2.2em minmax(0,1fr);align-items:center;border-bottom:1px solid var(--soft)}.h3w .h3r{border-bottom:0}
+.star{all:unset;box-sizing:border-box;width:2.2em;min-height:44px;display:grid;place-items:center;font-size:20px;line-height:1;color:var(--mut);cursor:pointer}.star[aria-pressed=true]{color:#f5b301}.star:hover{color:#f5b301}.star:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+.h3w.fav{background:color-mix(in srgb,#f5b301 8%,transparent)}.favh{border-bottom-color:#f5b301}.favh .sub{font:400 12px "Noto Sans KR"}.h3w.gone .h3r{cursor:default;opacity:.7}
 @media(prefers-reduced-motion:no-preference){.t{transition:outline-color .15s}}@media(prefers-reduced-motion:reduce){.ages i{transition:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <div class="bar" id="bar"><span class="vtabs" id="vtabs" role="group" aria-label="보기 전환"><button data-v="dash" aria-pressed="true">대시보드</button><button data-v="h3" aria-pressed="false">단지별 3년 시세</button></span><span id="barTxt"></span><button id="reset" type="button">서울 전체 보기</button></div>
@@ -172,7 +175,7 @@ tr.hl td{background:color-mix(in srgb,var(--red) 9%,transparent)}tr.hl .pr{color
 <section class="band" id="market"><h2>연식 구분별 분포</h2>
 <p class="sub">한국부동산원 연령 구간·시장 관행(5·10·20·30년) 기준. 30년 이상은 2025년 6월부터 재건축진단 없이 재건축을 추진할 수 있는 연식입니다.</p>
 <div class="ages" id="ages"></div><div class="legend" id="agesLeg"></div></section>
-<section class="band" id="h3-band"><h2>단지별 3년 실거래 시세</h2><p class="sub">대시보드 목록(10~15억 · 15억↓ 진입 · 15~16억)에 있는 단지·평형의 최근 3년 실거래. 단지를 누르면 그래프가 펼쳐지고, 그래프에 마우스나 손가락을 대면 그 시점의 거래가가 보입니다.</p>
+<section class="band" id="h3-band"><h2>단지별 3년 실거래 시세</h2><p class="sub">대시보드 목록(10~15억 · 15억↓ 진입 · 15~16억)에 있는 단지·평형의 최근 3년 실거래. 단지를 누르면 그래프가 펼쳐지고, 그래프에 마우스나 손가락을 대면 그 시점의 거래가가 보입니다. 왼쪽 ☆를 누르면 즐겨찾기로 맨 위에 고정됩니다(이 기기·브라우저에만 저장).</p>
 <div class="h3tools"><input id="h3q" type="search" placeholder="단지·동·구 검색" aria-label="단지 검색"><span class="h3sz" id="h3sz" role="group" aria-label="평형"></span></div>
 <div class="h3f" id="h3f" role="group" aria-label="목록 종류"></div><div id="h3list"></div></section>
 <section class="band notes" id="notes"><h2 style="color:var(--ink)">읽는 법 · 출처</h2><ul>
@@ -408,6 +411,8 @@ document.addEventListener('pointermove',chMove);document.addEventListener('point
 addEventListener('scroll',()=>{if(ctip.style.display==='block')ctip.style.display='none'},{passive:true});
 
 // ---- 단지별 3년 시세 탭
+let FAV=new Set();try{FAV=new Set(JSON.parse(localStorage.getItem('seoulapt.fav')||'[]'))}catch(e){}
+const saveFav=()=>{try{localStorage.setItem('seoulapt.fav',JSON.stringify([...FAV]))}catch(e){}};
 let VIEW='dash',H3=null,H3F='all',H3Q='',H3O=null,H3G='';
 const h3Items=()=>{const a=[...(D.rows||[]).map(r=>({...r,kind:r.entry?'entry':'row'})),...(D.watch||[]).map(r=>({...r,kind:'watch'}))];
   return a.filter(r=>inS(r)&&(H3F==='all'||r.kind===H3F||(H3F==='row'&&r.kind==='entry'))&&(!H3G||r.gu===H3G)&&(!H3Q||(r.apt+' '+r.umd+' '+r.gu).toLowerCase().includes(H3Q.toLowerCase())))};
@@ -423,12 +428,17 @@ function h3(){
   if(!H3){el.innerHTML='<p class="sub">3년 거래 내역을 불러오는 중…</p>';fetch('hist.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(j=>{H3=j;h3()}).catch(()=>{H3={h:{}};el.innerHTML='<p class="empty">3년 거래 파일이 아직 없습니다. 다음 자동 갱신 뒤에 표시됩니다.</p>'});return}
   const it=h3Items(),cnt=k=>(D.rows||[]).concat(D.watch||[]).filter(r=>inS(r)&&(k==='all'||(k==='watch'?D.watch.includes(r):k==='entry'?r.entry:D.rows.includes(r)))).length;
   $('h3f').innerHTML=[['all','전체'],['entry','🔴 15억↓ 진입'],['row','10~15억'],['watch','15~16억']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${H3F===k}">${l} <em>${cnt(k)}</em></button>`).join('')+`<select id="h3g" aria-label="구 선택"><option value="">모든 구</option>${D.gu.map(g=>`<option ${g===H3G?'selected':''}>${esc(g)}</option>`).join('')}</select>`;
-  if(!it.length){el.innerHTML='<p class="empty">조건에 맞는 단지가 없습니다.</p>';return}
-  const g={};for(const r of it)(g[r.gu]??=[]).push(r);let out='';
+  if(!it.length&&!FAV.size){el.innerHTML='<p class="empty">조건에 맞는 단지가 없습니다.</p>';return}
+  const all3=[...(D.rows||[]).map(r=>({...r,kind:r.entry?'entry':'row'})),...(D.watch||[]).map(r=>({...r,kind:'watch'}))],byK=Object.fromEntries(all3.map(r=>[r.hk,r]));
+  const row=(r,fav)=>{const h=H3.h[r.hk]||r.hist||[],o=H3O===r.hk,f=FAV.has(r.hk);
+      let out=`<div class="h3w${f?' fav':''}"><button class="star" data-star="${esc(r.hk)}" aria-pressed="${f}" aria-label="${esc(r.apt)} 즐겨찾기 ${f?'해제':'추가'}" title="${f?'즐겨찾기 해제':'즐겨찾기 — 맨 위에 고정'}">${f?'★':'☆'}</button><button class="h3r${o?' on':''}${r.gbn==='직거래'?' dr':''}" data-h="${esc(r.hk)}" aria-expanded="${o}"><span class="h3n"><b>${esc(r.apt)}</b> <span class="sub">${esc(r.umd)} · ${esc(sizeOf(r))} ${esc(Math.round(r.area))}㎡ · ${esc(r.cat)}</span>${r.kind==='entry'?'<span class="tag r">15억↓ 진입</span>':r.kind==='watch'?'<span class="tag">15~16억</span>':''}</span>${spark(h)}<span class="num pr${r.price<=150000?' r':''}">${esc(eok(r.price))}</span><span class="num mut">${h.length}건</span><span class="chev">${o?'▾':'▸'}</span></button></div>`;
+      if(o)out+=h3Detail(r,h.length?h:r.hist);return out};
+  let out='';const fk=[...FAV];
+  if(fk.length){out+=`<h3 class="h3gu favh">★ 즐겨찾기 <em>${fk.length}</em><span class="sub"> · 이 브라우저에만 저장</span></h3>`;
+    for(const k of fk){const r=byK[k];if(r)out+=row(r);else{const [g,a,,ar]=k.split('|');out+=`<div class="h3w fav gone"><button class="star" data-star="${esc(k)}" aria-pressed="true" aria-label="즐겨찾기 해제">★</button><div class="h3r"><span class="h3n"><b>${esc(a)}</b> <span class="sub">${esc(g)} · ${esc(ar)}㎡</span><span class="tag">현재 목록 밖 (최근 거래 10~16억 아님)</span></span></div></div>`}}}
+  const g={};for(const r of it)if(!FAV.has(r.hk))(g[r.gu]??=[]).push(r);
   for(const k of D.gu.filter(x=>g[x])){out+=`<h3 class="h3gu">${esc(k)} <em>${g[k].length}</em></h3>`;
-    for(const r of g[k].sort((a,b)=>a.apt.localeCompare(b.apt,'ko'))){const h=H3.h[r.hk]||r.hist||[],o=H3O===r.hk;
-      out+=`<button class="h3r${o?' on':''}${r.gbn==='직거래'?' dr':''}" data-h="${esc(r.hk)}" aria-expanded="${o}"><span class="h3n"><b>${esc(r.apt)}</b> <span class="sub">${esc(r.umd)} · ${esc(sizeOf(r))} ${esc(Math.round(r.area))}㎡ · ${esc(r.cat)}</span>${r.kind==='entry'?'<span class="tag r">15억↓ 진입</span>':r.kind==='watch'?'<span class="tag">15~16억</span>':''}</span>${spark(h)}<span class="num pr${r.price<=150000?' r':''}">${esc(eok(r.price))}</span><span class="num mut">${h.length}건</span><span class="chev">${o?'▾':'▸'}</span></button>`;
-      if(o)out+=h3Detail(r,h.length?h:r.hist)}}
+    for(const r of g[k].sort((a,b)=>a.apt.localeCompare(b.apt,'ko')))out+=row(r)}
   el.innerHTML=out;
 }
 function setView(v){VIEW=v;document.body.dataset.view=v;for(const b of document.querySelectorAll('#vtabs button'))b.setAttribute('aria-pressed',b.dataset.v===v);try{localStorage.setItem('seoulapt.view',v)}catch(e){}if(v==='h3')h3();scrollTo({top:0})}
@@ -438,7 +448,7 @@ $('h3f').addEventListener('change',e=>{if(e.target.id==='h3g'){H3G=e.target.valu
 $('h3q').addEventListener('input',e=>{H3Q=e.target.value.trim();h3()});
 $('h3sz').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SZ=b.dataset.s;save();all();trend();h3sz();h3()});
 function h3sz(){$('h3sz').innerHTML=['20평대','30평대','전체'].map(s=>`<button data-s="${s}" aria-pressed="${s===SZ}">${s}</button>`).join('')}
-$('h3list').addEventListener('click',e=>{if(e.target.closest('.det'))return;const b=e.target.closest('[data-h]');if(!b)return;H3O=H3O===b.dataset.h?null:b.dataset.h;h3();$('h3list').querySelector(`[data-h="${CSS.escape(b.dataset.h)}"]`)?.scrollIntoView({block:'nearest'})});
+$('h3list').addEventListener('click',e=>{const st=e.target.closest('[data-star]');if(st){const k=st.dataset.star;FAV.has(k)?FAV.delete(k):FAV.add(k);saveFav();h3();return}if(e.target.closest('.det'))return;const b=e.target.closest('[data-h]');if(!b)return;H3O=H3O===b.dataset.h?null:b.dataset.h;h3();$('h3list').querySelector(`[data-h="${CSS.escape(b.dataset.h)}"]`)?.scrollIntoView({block:'nearest'})});
 
 fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
   D=d;const t=new Date(d.generatedAt);
