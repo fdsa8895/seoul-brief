@@ -19,6 +19,7 @@ GU = [("11110","종로구"),("11140","중구"),("11170","용산구"),("11200","�
       ("11500","강서구"),("11530","구로구"),("11545","금천구"),("11560","영등포구"),("11590","동작구"),
       ("11620","관악구"),("11650","서초구"),("11680","강남구"),("11710","송파구"),("11740","강동구")]
 LO, HI = 100_000, 150_000          # 만원 (10억 ~ 15억)
+MONTHS_LONG = 36   # 단지별 3년 시세 그래프용 수집 기간
 WATCH_HI = 160000   # 15억 근접 관찰 상한(16억)
 MONTHS_HISTORY = 12                 # 직전 최고가 판정·추이용
 WORKERS = 8                         # 동시 요청 수
@@ -181,6 +182,7 @@ def main():
     ap.add_argument("--out", default="data.json")
     ap.add_argument("--hoga", default="hoga.csv")
     ap.add_argument("--summary", default="summary.json", help="아침 알림용 작은 요약 파일")
+    ap.add_argument("--hist", default="hist.json", help="목록 단지의 3년 거래 내역 (3년 시세 탭에서 지연 로드)")
     a = ap.parse_args()
     key = os.environ.get("DATA_GO_KR_KEY", "").strip()
     now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
@@ -203,6 +205,7 @@ def main():
         return
 
     months = months_back(MONTHS_HISTORY, now.date())
+    months_all = months_back(MONTHS_LONG, now.date())
     show_from = months[MONTHS_SHOW - 1]
     trades, errors = [], []
     def job(code, name, ym):
@@ -223,14 +226,16 @@ def main():
         return out
 
     with ThreadPoolExecutor(WORKERS) as ex:
-        futs = {ex.submit(job, c, n, ym): (n, ym) for c, n in GU for ym in months}
+        futs = {ex.submit(job, c, n, ym): (n, ym) for c, n in GU for ym in months_all}
         for f in as_completed(futs):
             try:
                 trades += f.result()
             except Exception as e:
                 n, ym = futs[f]
                 errors.append(f"{n} {ym}: {e}")
-    print("거래", len(trades), file=sys.stderr)
+    trades_all = trades
+    trades = [t for t in trades_all if t["date"][:7].replace("-", "") >= months[-1]]
+    print("거래(12개월)", len(trades), "· 3년", len(trades_all), file=sys.stderr)
 
     # 단지·평형(전용 ㎡ 반올림) 별 그룹
     groups = {}
@@ -287,7 +292,7 @@ def main():
         h = hoga.get((gu, apt, ar))
         rows.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"], py=round(last["area"] / 3.3058 * 1.33),
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"], n=len(recent),
-            prevHigh=prev_high, prevMed=prev_med, prev3=prev3, entry=entry,
+            prevHigh=prev_high, prevMed=prev_med, prev3=prev3, entry=entry, hk=f"{gu}|{apt}|{jibun}|{ar}",
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts], isNew=is_new, hoga=h, hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
 
     # 15억 근접 관찰: 최근 3개월 마지막 거래가 15억 초과~16억 이하인 단지·평형 (직전 3건 중위보다 낮으면 falling)
@@ -313,7 +318,7 @@ def main():
         watch.append(dict(gu=gu, size=size, cat=cat, apt=apt, umd=last["umd"], area=last["area"],
             price=last["price"], date=last["date"], floor=last["floor"], gbn=last["gbn"],
             prevHigh=max((t["price"] for t in earlier), default=None), prevMed=prev_med, prev3=prev3,
-            gap=last["price"] - HI, falling=bool(prev_med and last["price"] < prev_med), n15=sum(1 for t in ts if t["price"] <= HI),
+            hk=f"{gu}|{apt}|{jibun}|{ar}", gap=last["price"] - HI, falling=bool(prev_med and last["price"] < prev_med), n15=sum(1 for t in ts if t["price"] <= HI),
             hist=[[t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0] for t in ts],
             hoga=hoga.get((gu, apt, ar)), hhld=b.get("hhld"), far=b.get("far"), farEst=b.get("farEst", False), year=year))
     watch.sort(key=lambda r: (not r["falling"], r["gap"]))
@@ -331,9 +336,18 @@ def main():
     rows.sort(key=lambda r: (not r["entry"], r["gu"], r["cat"], -r["price"]))
     base.update(status="ok", rows=rows, watch=watch, trend=trend, seen=sorted(seen), errors=errors[:50],
                 stats=dict(trades=len(trades), rows=len(rows), entries=sum(r["entry"] for r in rows),
-                           newToday=sum(r["isNew"] for r in rows), months=[months[-1], months[0]]))
+                           newToday=sum(r["isNew"] for r in rows), months=[months[-1], months[0]], trades3y=len(trades_all)))
     json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
     write_summary(base, a.summary)
+    # 목록(10~15억 + 15~16억) 단지·평형의 3년 거래: [날짜, 가격, 층, 직거래?1:0]
+    want = {r["hk"] for r in rows + watch}
+    h3 = {}
+    for t in sorted(trades_all, key=lambda t: t["date"]):
+        k = f"{t['gu']}|{t['apt']}|{t['jibun']}|{round(t['area'])}"
+        if k in want:
+            h3.setdefault(k, []).append([t["date"], t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0])
+    with open(a.hist, "w", encoding="utf-8") as f:
+        json.dump({"generatedAt": base["generatedAt"], "from": months_all[-1], "h": h3}, f, ensure_ascii=False, separators=(",", ":"))
     print(json.dumps(base["stats"], ensure_ascii=False))
 
 
