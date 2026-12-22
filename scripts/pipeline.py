@@ -8,7 +8,7 @@
 사용:  DATA_GO_KR_KEY=<디코딩 인증키> python3 scripts/pipeline.py --prev data.json --out data.json [--hoga hoga.csv]
 인증키가 없으면 status=awaiting_key 인 data.json 을 만든다(가짜 데이터는 만들지 않음).
 """
-import argparse, csv, datetime as dt, json, os, statistics, sys, time
+import argparse, csv, datetime as dt, gzip, json, os, statistics, sys, time
 import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -20,6 +20,33 @@ GU = [("11110","종로구"),("11140","중구"),("11170","용산구"),("11200","�
       ("11620","관악구"),("11650","서초구"),("11680","강남구"),("11710","송파구"),("11740","강동구")]
 LO, HI = 100_000, 150_000          # 만원 (10억 ~ 15억)
 MONTHS_LONG = 36   # 단지별 3년 시세 그래프용 수집 기간
+MONTHS_FRESH = 3   # 최근 N개월은 매일 새로 받고, 그 이전 달은 cache/YYYYMM.json.gz 를 재사용(신고·해제가 끝난 달)
+CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cache")
+
+
+def cache_load(ym):
+    """월별 압축 캐시 → 거래 dict 목록 (목록·추이·그래프에 필요한 필드만)."""
+    f = os.path.join(CACHE_DIR, f"{ym}.json.gz")
+    if not os.path.exists(f):
+        return None
+    out = []
+    with gzip.open(f, "rt", encoding="utf-8") as fh:
+        for gu, rows in json.load(fh).items():
+            for apt, jibun, area, day, price, floor, direct in rows:
+                out.append(dict(gu=gu, apt=apt, jibun=jibun, area=area, price=price, floor=floor,
+                                date=f"{ym[:4]}-{ym[4:]}-{day:02d}", gbn="직거래" if direct else "중개거래",
+                                code="", umd="", umdCd="", land="1", bon="0", bu="0", year=None))
+    return out
+
+
+def cache_save(ym, trades):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    by = {}
+    for t in trades:
+        by.setdefault(t["gu"], []).append([t["apt"], t["jibun"], round(t["area"], 2), int(t["date"][8:10]),
+                                           t["price"], t["floor"], 1 if t["gbn"] == "직거래" else 0])
+    with gzip.open(os.path.join(CACHE_DIR, f"{ym}.json.gz"), "wt", encoding="utf-8") as fh:
+        json.dump(by, fh, ensure_ascii=False, separators=(",", ":"))
 WATCH_HI = 160000   # 15억 근접 관찰 상한(16억)
 MONTHS_HISTORY = 12                 # 직전 최고가 판정·추이용
 WORKERS = 8                         # 동시 요청 수
@@ -225,14 +252,30 @@ def main():
                 gbn=t.get("dealingGbn", "")))
         return out
 
+    fresh = set(months_all[:MONTHS_FRESH])
+    todo = []
+    for ym in months_all:
+        got = None if ym in fresh else cache_load(ym)
+        if got is None:
+            todo.append(ym)
+        else:
+            trades += got
+    print("캐시 사용", len(months_all) - len(todo), "개월 · 새로 받기", len(todo), "개월", file=sys.stderr)
+    per_month, failed = {}, set()
     with ThreadPoolExecutor(WORKERS) as ex:
-        futs = {ex.submit(job, c, n, ym): (n, ym) for c, n in GU for ym in months_all}
+        futs = {ex.submit(job, c, n, ym): (n, ym) for c, n in GU for ym in todo}
         for f in as_completed(futs):
+            n, ym = futs[f]
             try:
-                trades += f.result()
+                got = f.result()
+                trades += got
+                per_month.setdefault(ym, []).extend(got)
             except Exception as e:
-                n, ym = futs[f]
+                failed.add(ym)
                 errors.append(f"{n} {ym}: {e}")
+    for ym in todo:   # 25개 구 모두 성공한 지난 달만 캐시로 저장
+        if ym not in fresh and ym not in failed:
+            cache_save(ym, per_month.get(ym, []))
     trades_all = trades
     trades = [t for t in trades_all if t["date"][:7].replace("-", "") >= months[-1]]
     print("거래(12개월)", len(trades), "· 3년", len(trades_all), file=sys.stderr)

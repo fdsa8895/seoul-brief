@@ -23,6 +23,6 @@ jobs:
         run: |
           git config user.name "seoul-brief-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json summary.json hist.json
+          git add data.json summary.json hist.json cache
           git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Seoul date +%F) 브리핑 갱신"
           git push
