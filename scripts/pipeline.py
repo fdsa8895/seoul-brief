@@ -273,6 +273,12 @@ def main():
             except Exception as e:
                 failed.add(ym)
                 errors.append(f"{n} {ym}: {e}")
+    # 보호장치: 최근 거래 월을 하나라도 못 받으면 목록이 비거나 틀리므로 기존 파일을 그대로 두고 실패 처리
+    lost = sorted(failed & fresh)
+    if lost:
+        print(f"최근 월 수신 실패 {lost} (오류 {len(errors)}건) → 기존 data.json 유지", *errors[:5], sep="\n", file=sys.stderr)
+        sys.exit(1)
+
     for ym in todo:   # 25개 구 모두 성공한 지난 달만 캐시로 저장
         if ym not in fresh and ym not in failed:
             cache_save(ym, per_month.get(ym, []))
@@ -380,6 +386,10 @@ def main():
     base.update(status="ok", rows=rows, watch=watch, trend=trend, seen=sorted(seen), errors=errors[:50],
                 stats=dict(trades=len(trades), rows=len(rows), entries=sum(r["entry"] for r in rows),
                            newToday=sum(r["isNew"] for r in rows), months=[months[-1], months[0]], trades3y=len(trades_all)))
+    # 보호장치: 목록이 직전보다 30% 넘게 줄면(서버 오류로 건축물대장·거래 누락) 덮어쓰지 않는다
+    if prev.get("rows") and len(rows) < 0.7 * len(prev["rows"]):
+        print(f"목록 {len(prev['rows'])} → {len(rows)} 급감 → 기존 data.json 유지 (오류 {len(errors)}건)", file=sys.stderr)
+        sys.exit(1)
     json.dump(base, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
     write_summary(base, a.summary)
     # 목록(10~15억 + 15~16억) 단지·평형의 3년 거래: [날짜, 가격, 층, 직거래?1:0]
